@@ -4,6 +4,12 @@ Newest first. Each entry ≤5 lines using the format defined in `AGENTS.md`.
 
 ---
 
+## 2026-11-28 · Scanner block on port 80 in the Apache site template
+- What: `deploy/apache-lib.wildcar.ru.conf` now includes `conf-available/block-exploit-probes.conf` in the port-80 vhost too; the template again matches the file on `homesrv` byte for byte.
+- Why: the line was added on the server by hand on 2026-11-28 (the 443 vhost already had it); copying the template over the site file would have dropped it.
+- Files: deploy/apache-lib.wildcar.ru.conf
+- Next: —
+
 ## 2026-10-24 · Grouping chips in the document tree
 - What: the three level selects gave way to chips: a pool of keys and a grouping row; drag in, reorder, drag back; the tree reloads at once; a chip is also a link that adds or removes it; no limit of three levels.
 - Why: owner asked for drag-and-drop grouping by the documents' characteristics.
