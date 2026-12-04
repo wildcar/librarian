@@ -20,7 +20,9 @@ Update whenever a new tool, credential, or host-specific quirk is learned.
 - poppler-utils 24.02 (`pdftotext`, `pdftoppm` on PATH; `LIBRARIAN_POPPLER_DIR` not needed).
 - catdoc 0.95 and python3-xlrd 2.0.1 (apt, 2026-10-22) for old .doc and .xls; `xls2csv` from catdoc is not used: it shifted a test date by four years.
 - tesseract 5.3.4 (apt); language data `rus`, `eng` from tessdata_best and `osd` in `/usr/local/share/tessdata` — set `LIBRARIAN_TESSDATA` to it (apt tessdata has no `rus`).
-- Service user `librarian` (system, nologin); data root `/var/lib/librarian`; dev data root `~/librarian-dev`.
+- Service user `librarian` (system, nologin); data root `/var/lib/librarian`; dev data root `~/librarian-dev` (absent on 2026-12-05).
+- Python 3.12 without `python3-venv`; `uv` in `~/.local/bin` makes the bench venv (`tools/ocrbench/.venv`, gitignored).
+- The bench cache and the hand-made reference of the October bake-off stayed on the former Windows dev machine; nothing of them is on the server (checked 2026-12-05).
 
 ### Former dev (Windows)
 
@@ -39,7 +41,7 @@ Update whenever a new tool, credential, or host-specific quirk is learned.
 
 - Dev: `ROUTER_URL`, `ROUTER_TOKEN` and paths in the repo's `.env` (gitignored, mode 600).
 - Service: `/etc/librarian/librarian.env` (root:librarian 640, systemd EnvironmentFile, no `$VAR` expansion); edit with `sudoedit`.
-- Server and dev use separate router tokens. Pointers only, never values here.
+- Server and dev use separate router tokens. Pointers only, never values here. The dev token in `.env` is refused by the router as unknown or revoked (2026-12-05).
 
 ## Commands cheat-sheet
 

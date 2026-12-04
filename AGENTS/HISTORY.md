@@ -4,6 +4,12 @@ Newest first. Each entry ≤5 lines using the format defined in `AGENTS.md`.
 
 ---
 
+## 2026-12-05 · OCR bench prepared for phone photos
+- What: `render.py` takes image files and keeps earlier manifest entries; `run_router.py --photos --exif`; new `compare.py` (numbers one engine has and another lacks, odd lengths, looping, `[?]`) for pages without a reference. No model was run.
+- Why: ADR-0009 bench of cheaper models; the run is blocked: dev router token revoked, reference and cache left on the Windows machine, no phone photos yet.
+- Files: tools/ocrbench/{render,run_router,compare}.py, tools/ocrbench/README.md, AGENTS/{ENV,STATE}.md
+- Next: owner supplies the token, the reference and photos; run carbon, hydrogen, neon against argon.
+
 ## 2026-12-05 · Decisions: own storage, virtual tree over WebDAV, interactive intake
 - What: ADR-0008 (every original kept, no physical tree, cut PDFs, WebDAV with application passwords, one account per human, deletion in the web) and ADR-0009 (`add_document` waits and returns the reading, sieve in the library, photos joined into a PDF, no second reading, search by meaning, shared embedding service); SPEC, filing.md, AGENTS.md, STATE, MEMORY brought in line. Docs only, no code.
 - Why: owner's review of the product shape before connecting «ИИшечка» in place of its own document storage.

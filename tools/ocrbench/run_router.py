@@ -2,7 +2,12 @@
 
 Usage:
   python run_router.py --list
-  python run_router.py <cache_dir> --models id1,id2 [--only page_id,...]
+  python run_router.py <cache_dir> --models id1,id2 [--only page_id,...] [--photos] [--exif]
+
+--photos reads only the phone photos of the manifest. --exif turns a photo the
+way its EXIF orientation says before sending it (the Go pipeline does not, so
+without the flag the models get what the service would send); the output then
+goes to router-<model>+exif.
 
 Reads ROUTER_URL (the /mcp endpoint) and ROUTER_TOKEN from the environment or
 from the repository's .env. Writes <cache_dir>/out/router-<model>/<page_id>.txt,
@@ -20,7 +25,7 @@ from pathlib import Path
 
 from mcp import ClientSession
 from mcp.client.streamable_http import create_mcp_http_client, streamable_http_client
-from PIL import Image
+from PIL import Image, ImageOps
 
 PROMPT = """Перепиши весь текст с этой страницы скана дословно, на языке оригинала.
 Правила:
@@ -42,8 +47,11 @@ def load_env() -> None:
                 os.environ[m.group(1)] = m.group(2).strip().strip('"')
 
 
-def page_jpeg(path: Path, long_side: int = 2000) -> str:
-    im = Image.open(path).convert("L")
+def page_jpeg(path: Path, long_side: int = 2000, exif: bool = False) -> str:
+    im = Image.open(path)
+    if exif:
+        im = ImageOps.exif_transpose(im)
+    im = im.convert("L")
     im.thumbnail((long_side, long_side))
     buf = io.BytesIO()
     im.save(buf, "JPEG", quality=88)
@@ -74,13 +82,15 @@ async def run(args) -> None:
             manifest = json.loads((cache / "manifest.json").read_text(encoding="utf-8"))
             only = set(filter(None, args.only.split(",")))
             for model in filter(None, args.models.split(",")):
-                out = cache / "out" / ("router-" + re.sub(r"[^\w.-]+", "_", model))
+                out = cache / "out" / ("router-" + re.sub(r"[^\w.-]+", "_", model) + ("+exif" if args.exif else ""))
                 out.mkdir(parents=True, exist_ok=True)
                 tf, cf = out / "timings.json", out / "costs.json"
                 timings = json.loads(tf.read_text()) if tf.exists() else {}
                 costs = json.loads(cf.read_text()) if cf.exists() else {}
                 for e in manifest:
                     pid = e["page_id"]
+                    if args.photos and not e.get("photo"):
+                        continue
                     if (only and pid not in only) or (out / f"{pid}.txt").exists():
                         continue
                     t0 = time.perf_counter()
@@ -89,7 +99,7 @@ async def run(args) -> None:
                         "app_name": "librarian",
                         "model_id": model,
                         "text": PROMPT,
-                        "images_b64": [page_jpeg(cache / "pages" / e["image"])],
+                        "images_b64": [page_jpeg(cache / "pages" / e["image"], exif=args.exif)],
                         "image_mime": "image/jpeg",
                         "params": {"temperature": 0},
                     })
@@ -114,6 +124,8 @@ def main() -> None:
     ap.add_argument("--models", default="")
     ap.add_argument("--only", default="")
     ap.add_argument("--list", action="store_true")
+    ap.add_argument("--photos", action="store_true", help="only the phone photos")
+    ap.add_argument("--exif", action="store_true", help="apply EXIF orientation first")
     ap.add_argument("--pause", type=float, default=0, help="seconds between pages (rate limits)")
     args = ap.parse_args()
     load_env()
