@@ -41,7 +41,7 @@ Update whenever a new tool, credential, or host-specific quirk is learned.
 
 - Dev: `ROUTER_URL`, `ROUTER_TOKEN` and paths in the repo's `.env` (gitignored, mode 600).
 - Service: `/etc/librarian/librarian.env` (root:librarian 640, systemd EnvironmentFile, no `$VAR` expansion); edit with `sudoedit`.
-- Server and dev use separate router tokens. Pointers only, never values here. The dev token in `.env` is refused by the router as unknown or revoked (2026-12-05).
+- Server and dev use separate router tokens. Pointers only, never values here. The router works by projects since late 2026: a token is `mrp_…`, given per project after an invitation (`https://mr.wildcar.org/llms.txt`; an agent reads and fills `…/api/v1/invite/<code>`, the administrator approves, the token is shown once at the same address). The old dev token in `.env` is refused as unknown or revoked; the application for the project `librarian-dev` (dev and bench, tasks image-to-text, text-to-text, text-to-decisions, image-to-image) was sent on 2026-12-05 and waits for approval. Whether the service's own token still works is not checked.
 
 ## Commands cheat-sheet
 
