@@ -1,6 +1,6 @@
 # ADR-0005: Text layers — essential text for analysis, de-identified summaries by default
 
-**Status:** Accepted (2026-10-19; models chosen the same day after measurement)
+**Status:** Accepted (2026-10-19; models chosen the same day after measurement); the original layer is stored and the sidecar is dropped by ADR-0008 (2026-12-05)
 **Date:** 2026-10-19
 **Deciders:** wildcar
 **Scope:** extraction and output stages; sidecar format (`docs/filing.md`); MCP tools (ADR-0004)

@@ -4,6 +4,24 @@ Older entries moved from `AGENTS/HISTORY.md`, newest first.
 
 ---
 
+## 2026-10-20 · Fifth Go slice: persons, index, tokens, MCP server
+- What: catalog migration 7 (persons, doc_persons, doc dates, docs_fts), internal/index, account tokens, internal/mcpserver (stateless, per-account server), CLI person/index/token/serve.
+- Why: ADR-0004 front door; verified with a real MCP client and an isolation test with two accounts.
+- Files: internal/catalog/persons.go, internal/index/*, internal/account/token*.go, internal/mcpserver/*, internal/layers/layers.go, cmd/librarian/main.go, docs/adr/0004-*.md
+- Next: one-shot pipeline command, add_document, deployment behind HTTPS.
+
+## 2026-10-20 · Fourth Go slice: essential text and de-identified summaries
+- What: internal/layers (rules, line-number removal, repeat and date/medical safeguards, leak and number checks, retry, flags), catalog migration 6 (texts), CLI digest/show.
+- Why: ADR-0005 in the service; sample: 69 documents, no leaks, 1 justified flag, $0.045.
+- Files: internal/layers/*, internal/catalog/texts.go, internal/catalog/catalog.go, internal/report/report.go, cmd/librarian/main.go, docs/adr/0005-*.md
+- Next: MCP server and persons registry.
+
+## 2026-10-20 · Third Go slice: splitting into documents
+- What: internal/split (rules port, LCS ratio, whole-file model call with windows, review on strong disagreement), catalog migration 5 (documents, split), CLI split/docs, calibration test.
+- Why: ADR-0003 in the service; sample: 100% vs hand labels after making two unreliable rules weak.
+- Files: internal/split/*, internal/catalog/documents.go, internal/catalog/catalog.go, internal/report/report.go, cmd/librarian/main.go, docs/adr/0003-*.md
+- Next: essential text and summaries (ADR-0005) in Go.
+
 ## 2026-10-20 · Tesseract second reading
 - What: internal/pages/tesseract.go (TSV with confidences), internal/extract/check.go (share + missing-run rule), migrations 3-4, `verify` command, flagged pages in `stats`; ADR-0002 section on the check.
 - Why: ADR-0002 decision 2; calibrated on 156 pages: 0 false flags, one Argon typo correction found.

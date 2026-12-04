@@ -13,8 +13,8 @@ MEMORY.md = durable facts/agreements; current state -> STATE.md; iteration log -
 ## Working agreements (feedback)
 
 - Extraction/OCR quality comes first; Python utilities are acceptable when Go or external tools fall short (user, 2026-10-18). Why: the archive is useless if the text is wrong.
-- Cloud sources are only read, never written; locally the archive keeps text copies and summaries (user, 2026-10-18).
-- The product is a multi-account service: an account (user) keeps documents of several persons, accounts are isolated, input is an irregular stream, output is an MCP server for any AI assistant (user, 2026-10-19, ADR-0004). Supersedes the 2026-10-18 note that access control was not needed.
+- Cloud sources are only read, never written; locally the archive keeps text copies and summaries (user, 2026-10-18). Since 2026-12-05 it keeps the originals of documents too; only photos will stay where they lie (ADR-0008).
+- The product is a multi-account service: an account (user) keeps documents of several persons, accounts are isolated, input is an irregular stream, output is an MCP server for any AI assistant (user, 2026-10-19, ADR-0004). Supersedes the 2026-10-18 note that access control was not needed. Since 2026-12-05 an account is one human's library; a document about a parent or a child is an ordinary characteristic, not a special branch (ADR-0008).
 - All scanned pages, medical ones included, may be sent to vision models through the router (user, 2026-10-18). Why: reading quality on handwriting matters more than keeping scans local; recorded in ADR-0002.
 - Router calls carry `external_user_id="librarian:<account_id>"` in the service (user, 2026-10-19; earlier just `librarian`). Why: spend per account in the router console and `get_usage`; the field does not affect access.
 - Connecting an assistant must stay simple: MCP address + account token (user, 2026-10-19); OAuth by a letter added since (ADR-0007), the token still works.
@@ -27,10 +27,13 @@ MEMORY.md = durable facts/agreements; current state -> STATE.md; iteration log -
 - An assistant may refine documents over MCP, but its changes stay marked as the assistant's until the owner confirms them, and it cannot override the owner's manual facts (user, 2026-10-21).
 - A doctor's specialty belongs in the summary: it is not personal data (user, 2026-10-21).
 - Talk to the owner in Russian, the end-of-turn recap included; repository docs stay in English (user, 2026-10-23).
+- Keep what an assistant can do with a document simple: the owner dropped text corrections from a chat, an un-file button and a readiness flag (user, 2026-12-05). Why: the owner doubts such mechanics would be used; one call that returns the reading is enough (ADR-0009).
+- "All models through the router" was never meant for local models: embeddings come from a shared service on `homesrv`, outside the router (user, 2026-12-05).
 - Deploy to `homesrv` right after each change is committed (build, install, restart, check `/health`; `deploy/README.md`), without asking (user, 2026-10-22). Why: the owner checks every change live.
 
 ## Project facts
 
+- model-router-mcp runs on the owner's old machine (`mr.wildcar.org`), not on `homesrv`: every router call leaves the server, which is why the embedding model is not put behind it (2026-12-05).
 - model-router-mcp (Python, separate repo) is the only way to reach AI models; it logs cost by `external_user_id`, so the librarian passes the family member's id there.
 - Sample set: 32 scanned medical PDFs from a Brother scanner, 1–15 pages, no text layer at all; part named `Scan_20190101_…` because the scanner clock was reset. Paths: `AGENTS/ENV.md`.
 - OCR bake-off 2026-10-18 (ADR-0002): on print all good engines reach 96–99%; handwriting separates them (Gemini Flash Lite 74%, tesseract 9%). Vision models invent plausible wrong surnames from handwriting; tesseract fails visibly.

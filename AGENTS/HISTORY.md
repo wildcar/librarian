@@ -4,6 +4,12 @@ Newest first. Each entry ≤5 lines using the format defined in `AGENTS.md`.
 
 ---
 
+## 2026-12-05 · Decisions: own storage, virtual tree over WebDAV, interactive intake
+- What: ADR-0008 (every original kept, no physical tree, cut PDFs, WebDAV with application passwords, one account per human, deletion in the web) and ADR-0009 (`add_document` waits and returns the reading, sieve in the library, photos joined into a PDF, no second reading, search by meaning, shared embedding service); SPEC, filing.md, AGENTS.md, STATE, MEMORY brought in line. Docs only, no code.
+- Why: owner's review of the product shape before connecting «ИИшечка» in place of its own document storage.
+- Files: docs/adr/0008-*.md, docs/adr/0009-*.md, docs/adr/000{2,4,5}-*.md, docs/filing.md, AGENTS/{SPEC,STATE,MEMORY}.md, AGENTS.md
+- Next: remove the tesseract second reading; bench cheaper OCR models on phone photos.
+
 ## 2026-11-28 · Scanner block on port 80 in the Apache site template
 - What: `deploy/apache-lib.wildcar.ru.conf` now includes `conf-available/block-exploit-probes.conf` in the port-80 vhost too; the template again matches the file on `homesrv` byte for byte.
 - Why: the line was added on the server by hand on 2026-11-28 (the 443 vhost already had it); copying the template over the site file would have dropped it.
@@ -186,22 +192,3 @@ Newest first. Each entry ≤5 lines using the format defined in `AGENTS.md`.
 - Files: AGENTS/ENV.md, AGENTS/STATE.md
 - Fixes-on-the-fly: dropped stale STATE items (tesseract check already shipped, -race now runs, "where it runs" resolved: no GPU).
 - Next: owner fills tokens; sample run on the server; systemd unit and Apache vhost.
-
-## 2026-10-20 · Fifth Go slice: persons, index, tokens, MCP server
-- What: catalog migration 7 (persons, doc_persons, doc dates, docs_fts), internal/index, account tokens, internal/mcpserver (stateless, per-account server), CLI person/index/token/serve.
-- Why: ADR-0004 front door; verified with a real MCP client and an isolation test with two accounts.
-- Files: internal/catalog/persons.go, internal/index/*, internal/account/token*.go, internal/mcpserver/*, internal/layers/layers.go, cmd/librarian/main.go, docs/adr/0004-*.md
-- Next: one-shot pipeline command, add_document, deployment behind HTTPS.
-
-## 2026-10-20 · Fourth Go slice: essential text and de-identified summaries
-- What: internal/layers (rules, line-number removal, repeat and date/medical safeguards, leak and number checks, retry, flags), catalog migration 6 (texts), CLI digest/show.
-- Why: ADR-0005 in the service; sample: 69 documents, no leaks, 1 justified flag, $0.045.
-- Files: internal/layers/*, internal/catalog/texts.go, internal/catalog/catalog.go, internal/report/report.go, cmd/librarian/main.go, docs/adr/0005-*.md
-- Next: MCP server and persons registry.
-
-## 2026-10-20 · Third Go slice: splitting into documents
-- What: internal/split (rules port, LCS ratio, whole-file model call with windows, review on strong disagreement), catalog migration 5 (documents, split), CLI split/docs, calibration test.
-- Why: ADR-0003 in the service; sample: 100% vs hand labels after making two unreliable rules weak.
-- Files: internal/split/*, internal/catalog/documents.go, internal/catalog/catalog.go, internal/report/report.go, cmd/librarian/main.go, docs/adr/0003-*.md
-- Next: essential text and summaries (ADR-0005) in Go.
-

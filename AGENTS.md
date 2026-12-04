@@ -7,7 +7,7 @@ in `AGENTS/` docs; repeatable procedures belong in skills under `.claude/skills/
 
 ## Project
 
-librarian — a pedantic librarian as a service: isolated accounts, each keeping the documents of several persons, fed by an irregular stream of files and cloud links, catalogued with rules and models (via model-router-mcp) and served to the user through an MCP server (ADR-0004).
+librarian — a pedantic librarian as a service: isolated accounts, each one human's library of documents (their own and those about other people), fed by an irregular stream of files and cloud links, catalogued with rules and models (via model-router-mcp) and served to the user through an MCP server (ADR-0004, ADR-0008, ADR-0009).
 
 ## Environment
 
@@ -28,7 +28,7 @@ librarian — a pedantic librarian as a service: isolated accounts, each keeping
 | `AGENTS/ENV.md` | Host, tools, credentials, command cheat-sheet. Read on demand. |
 | `README.md` | Public-facing readme: what the project is, how to run it locally. |
 | `docs/` | Domain / reference docs. Read on demand when a task touches that area. |
-| `docs/filing.md` | Archive layout, file naming, sidecar format, splitting, collections. |
+| `docs/filing.md` | Storage, file names, the virtual tree, splitting. |
 | `docs/adr/` | Architecture Decision Records — one file per significant decision (see `docs/adr/TEMPLATE.md`). |
 | `deploy/` | Server deployment: systemd unit, Apache vhost, certbot hook (copies of installed files). |
 
@@ -151,7 +151,7 @@ Keep answers short and to the point, no filler. We're having a dialogue: I ask o
 Hard constraints and invariants this project must not violate. Keep each rule one line.
 
 - Never modify or delete a user's original files during analysis; changes to files are a plan first, applied only on confirmation.
-- All model calls go through model-router-mcp; no direct provider SDKs or API keys in this repo.
+- All model calls go through model-router-mcp; no direct provider SDKs or API keys in this repo. One exception: embeddings come from the shared local service on `homesrv` (ADR-0009).
 - Every stored fact about a document records its provenance (rule or model id, time, confidence).
 - Accounts are isolated: one storage root and one catalog per account; no code path may read or write two accounts (ADR-0004).
 - Never rely on marks an owner made on paper (e.g. handwritten dates); facts come from the document's content.

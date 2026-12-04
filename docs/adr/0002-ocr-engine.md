@@ -1,6 +1,6 @@
 # ADR-0002: OCR engine — vision model through the router, tesseract as a second reading
 
-**Status:** Accepted (2026-10-18; primary model changed 2026-10-19)
+**Status:** Accepted (2026-10-18; primary model changed 2026-10-19); the second reading leaves the pipeline by ADR-0009 (2026-12-05)
 **Date:** 2026-10-18
 **Deciders:** wildcar
 **Scope:** extraction stage; `tools/ocrbench/`

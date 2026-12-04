@@ -1,6 +1,6 @@
 # ADR-0004: A multi-account service — persons inside accounts, an MCP server as the output
 
-**Status:** Accepted (2026-10-19; open questions resolved the same day)
+**Status:** Accepted (2026-10-19; open questions resolved the same day); persons and storage amended by ADR-0008, `add_document` by ADR-0009 (2026-12-05)
 **Date:** 2026-10-19
 **Deciders:** wildcar
 **Scope:** whole product: data model, storage layout, interfaces, deployment
