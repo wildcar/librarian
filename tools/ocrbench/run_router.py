@@ -2,12 +2,15 @@
 
 Usage:
   python run_router.py --list
-  python run_router.py <cache_dir> --models id1,id2 [--only page_id,...] [--photos] [--exif]
+  python run_router.py <cache_dir> --models id1,id2 [--only page_id,...] [--photos] [--exif] [--effort low]
 
 --photos reads only the phone photos of the manifest. --exif turns a photo the
 way its EXIF orientation says before sending it (the Go pipeline does not, so
 without the flag the models get what the service would send); the output then
-goes to router-<model>+exif.
+goes to router-<model>+exif. --effort sets the provider's reasoning effort
+(minimal, low, medium, high): the Gemini 4 models think before they answer and
+bill it as output, several times the price of the text itself; the output then
+goes to router-<model>+<effort>.
 
 Reads ROUTER_URL (the /mcp endpoint) and ROUTER_TOKEN from the environment or
 from the repository's .env. Writes <cache_dir>/out/router-<model>/<page_id>.txt,
@@ -82,7 +85,7 @@ async def run(args) -> None:
             manifest = json.loads((cache / "manifest.json").read_text(encoding="utf-8"))
             only = set(filter(None, args.only.split(",")))
             for model in filter(None, args.models.split(",")):
-                out = cache / "out" / ("router-" + re.sub(r"[^\w.-]+", "_", model) + ("+exif" if args.exif else ""))
+                out = cache / "out" / ("router-" + re.sub(r"[^\w.-]+", "_", model) + ("+" + args.effort if args.effort else "") + ("+exif" if args.exif else ""))
                 out.mkdir(parents=True, exist_ok=True)
                 tf, cf = out / "timings.json", out / "costs.json"
                 timings = json.loads(tf.read_text()) if tf.exists() else {}
@@ -101,7 +104,7 @@ async def run(args) -> None:
                         "text": PROMPT,
                         "images_b64": [page_jpeg(cache / "pages" / e["image"], exif=args.exif)],
                         "image_mime": "image/jpeg",
-                        "params": {"temperature": 0},
+                        "params": {"temperature": 0, **({"reasoning": {"effort": args.effort}} if args.effort else {})},
                     })
                     if res.is_error:
                         print(model, pid, "ERROR", res.content[0].text[:300], flush=True)
@@ -126,6 +129,7 @@ def main() -> None:
     ap.add_argument("--list", action="store_true")
     ap.add_argument("--photos", action="store_true", help="only the phone photos")
     ap.add_argument("--exif", action="store_true", help="apply EXIF orientation first")
+    ap.add_argument("--effort", default="", help="reasoning effort passed to the provider")
     ap.add_argument("--pause", type=float, default=0, help="seconds between pages (rate limits)")
     args = ap.parse_args()
     load_env()

@@ -19,15 +19,15 @@ whose document storage the librarian replaces (ADR-0009).
 - Web: login by a letter, document tree grouped by chips, document page with edits and «Открыть файл», «Входящие», «Загрузить» (files, cloud links), «Папка», «Пачки», «Ассистенты».
 - Intake: folders (by reference), uploads and cloud links (kept), MCP. Formats: PDF, images, plain text, .docx/.xlsx, .doc, .xls.
 - Pipeline (the worker in `serve`, or `librarian run`): extract (text layer or Gemini 4 Argon OCR + tesseract check) → split → digest → date → describe → index.
-- Bench of cheaper OCR models (`google/gemini-4-carbon`, `-hydrogen`, `-neon` against `-argon`) is prepared and waits for the owner: a working dev router token, the October reference and page cache (or the sample folder), phone photos. `tools/ocrbench` takes photos and compares engines on numbers without a reference.
+- OCR round 3 done on the 14 reference pages (2026-12-05, ADR-0002): Carbon, Hydrogen and Neon are not cheaper than Argon at the same quality once reasoning effort is set low; Argon stays (proposed, the owner has not answered). Reading costs about $0.019 a page since Argon's price doubled on 2026-12-01. The bench cache from Windows is in `~/librarian-bench` (personal data, outside the repo); the hand-made `reference.json` is still missing. Phone photos not tested: none at hand.
 - Found on the way: `pages.PrepareImage` ignores EXIF orientation (a phone photo may reach the model sideways) and HEIC is not among the image types read.
 - Account `sergey`: the sample folder (68 documents, batch 1 «ЕБВ») plus the owner's uploads; persons ЕБВ (Папа) and ЕСБ (Я).
 
 ## Next
 
-Order proposed on 2026-12-05; the owner confirmed only the first step:
+Order proposed on 2026-12-05; the owner confirmed only the model bench, now done:
 
-1. Bench carbon, hydrogen and neon against Gemini 4 Argon on a set with phone photos and handwriting; decide the model, EXIF rotation and flattening (the owner chose to start here, 2026-12-05).
+1. Phone photos through the bench when the owner supplies them: EXIF rotation, flattening (`local/uvdoc`), HEIC.
 2. Remove the tesseract second reading from the pipeline, flags and «Входящие»; keep it in `tools/ocrbench`.
 3. Store: copy folder files on intake, cut PDFs per document, delete a document in the web.
 4. `add_document`: several files into one PDF, wait for the reading, sieve, priority queue; essential text in search results.

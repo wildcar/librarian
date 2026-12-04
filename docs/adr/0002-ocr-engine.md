@@ -93,6 +93,45 @@ handwritten name — those stay with the rules of decision 3.
 
 Cost: no money, about 4 s of CPU per page.
 
+## Round 3: Gemini 4 Carbon, Hydrogen, Neon (2026-12-05)
+
+Asked by ADR-0009: are the newer Gemini 4 models cheaper at the same quality. Same 14
+pages. The hand-made reference was not on the server, so the engines are compared with
+the October Argon reading by the numbers on the page (465 of them, `compare.py`) and the
+handwritten places were read side by side. Prices per million tokens on the day: Argon
+and Carbon $4 / $20 (doubled on 2026-12-01), Neon $3 / $15, Hydrogen $1.5 / $7.5.
+
+| Engine | Reasoning effort | Numbers as Argon (Oct) | s/page | $/page |
+|---|---|---|---|---|
+| Argon | default, low, minimal | 98.9–99.6% | 15–17 | 0.019 |
+| Carbon | low | 100% | 17 | 0.019 |
+| Carbon | default | 99.6% | 43 | 0.048 |
+| Hydrogen | low | 99.6% | 13 | 0.015 |
+| Hydrogen | minimal | 99.4% | 14 | 0.017 |
+| Hydrogen | default | 99.1% | 39 | 0.044 |
+| Neon | low | 99.4% | 21 | 0.035 |
+| Neon | default | 99.1% | 86 | 0.142 |
+
+- The new models think before they answer and bill it as output. With the provider's
+  default a page costs 2.5 to 7 times Argon; an 85-character handwritten note cost $0.97
+  on Neon. `params.reasoning.effort = "low"` brings it down with the same text; reasoning
+  cannot be switched off for them («Reasoning is mandatory»). Argon costs the same at any
+  effort.
+- At low effort nothing is meaningfully cheaper: Hydrogen saves about a fifth and is a
+  little faster (it writes 2.4 times the output tokens of Argon at 2.7 times lower
+  prices), Carbon costs what Argon costs, Neon almost twice as much.
+- Reading costs twice what ADR-0002 counted: $0.019 a page since the price change, about
+  $190 for 10,000 pages.
+- On print all engines agree. The differences between models on numbers (0–5 of 465) are
+  the size of the difference between two runs of Argon itself (5 of 465).
+- Handwriting is not read reliably by any of them. One handwritten year came back as
+  1949, 1943 and 1999, from Argon as 1949 in one run and 1999 in another; one word of a
+  note as «переднего», «кариозного», «инородного», «корня». Hydrogen puts `[?]` more
+  often where others write a confident guess. Decision 3 stands.
+
+Outcome: the primary model stays Argon. Not measured: the 135-fact reference score, the
+full 156 pages, phone photos (EXIF orientation, flattening) — no photos were at hand.
+
 ## Consequences
 
 - About $0.01 per page: the sample folder costs about $1.5 to read in full, an
