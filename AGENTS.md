@@ -178,12 +178,14 @@ cmd/librarian/      CLI: account create, ingest, dupes, stats, extract, split, d
 internal/account/   per-account storage root; the only place that builds account paths
 internal/catalog/   per-account SQLite catalog: originals, sources, intake runs
 internal/intake/    folder intake: walk, skip non-documents, sha256, MIME, unchanged detection
-internal/pages/     poppler (pdftotext, pdftoppm), image preparation for OCR
+internal/pages/     poppler (pdftotext, pdftoppm), image preparation for OCR, photos joined into a PDF
 internal/router/    MCP client for model-router-mcp (the only way to reach models)
 internal/cut/       a PDF of its own for each document of a multi-document PDF (ADR-0008)
 internal/extract/   verbatim page text: PDF text layer or OCR through the router, one reading (ADR-0009)
 internal/split/     cutting originals into documents: model call + calibrated rules
 internal/layers/    essential text and de-identified summary per document, with checks
+internal/sieve/     is an item an assistant sent a document at all (ADR-0009)
+internal/pipeline/  the stages in order, the background worker, reading at once for a waiting assistant
 internal/index/     document dates, full-text index, person links (no model calls)
 internal/mcpserver/ MCP endpoint: token -> account -> that account's tools only
 internal/report/    human-readable reports (Russian)

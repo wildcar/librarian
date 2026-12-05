@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -72,6 +73,30 @@ func Store(ctx context.Context, cat *catalog.Catalog, root, name string, r io.Re
 		return Stored{}, err
 	}
 	return Stored{Name: name, SHA256: sha, New: isNew, Size: n}, nil
+}
+
+// Discard deletes the library's own copies of an original the catalog has
+// forgotten (file:// URIs from catalog.DeleteDocument or RemoveOriginal).
+// Only files inside the account's store go: a path anywhere else is left
+// alone and named in the error.
+func Discard(root string, kept []string) error {
+	store := filepath.Join(root, "files") + string(filepath.Separator)
+	var errs []error
+	for _, uri := range kept {
+		p, err := PathFromURI(uri)
+		if err == nil && !strings.HasPrefix(filepath.Clean(p), store) {
+			err = fmt.Errorf("%s is outside the store, left alone", p)
+		}
+		if err == nil {
+			if err = os.Remove(p); os.IsNotExist(err) {
+				err = nil
+			}
+		}
+		if err != nil {
+			errs = append(errs, err)
+		}
+	}
+	return errors.Join(errs...)
 }
 
 // place moves a finished temporary file to its place in the store,

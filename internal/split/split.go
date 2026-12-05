@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -49,6 +50,10 @@ type Options struct {
 	Model   string
 	Limit   int // originals per run; 0 means all pending
 	Window  int // pages per model call; 0 means DefaultWindow
+	// Only limits the run to these originals; Skip leaves out those another
+	// reader has taken (as in extract.Options).
+	Only []string
+	Skip func(sha string) bool
 }
 
 // Report summarises one run.
@@ -86,6 +91,9 @@ func (s *Stage) Run(ctx context.Context, o Options) (*Report, error) {
 	if err != nil {
 		return nil, err
 	}
+	pending = slices.DeleteFunc(pending, func(sha string) bool {
+		return (o.Only != nil && !slices.Contains(o.Only, sha)) || (o.Skip != nil && o.Skip(sha))
+	})
 	rep := &Report{Originals: len(pending)}
 	for _, sha := range pending {
 		if err := ctx.Err(); err != nil {

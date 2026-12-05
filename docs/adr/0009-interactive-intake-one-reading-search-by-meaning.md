@@ -1,6 +1,6 @@
 # ADR-0009: Interactive intake for assistants, one reading, search by meaning
 
-**Status:** Accepted (2026-12-05); built so far: point 6 (one reading, 2026-12-05) and the model bench of point 7 on scans
+**Status:** Accepted (2026-12-05); built the same day: points 1 to 4 (interactive `add_document`, see "As built"), point 6 (one reading), the model bench of point 7 on scans, and the search option of point 10; search by meaning (8, 9) and the switch of «ИИшечка» are not built
 **Date:** 2026-12-05
 **Deciders:** wildcar
 **Scope:** MCP `add_document`, the worker queue, extraction (ADR-0002), search, a shared embedding service on `homesrv`; the document subsystem of the neighbouring repository `agentish` («ИИшечка»)
@@ -103,11 +103,30 @@ ordinary uploads.
 - The essential text holds names and numbers; it is embedded by a local model, so nothing
   new leaves the machine.
 
+## As built (2026-12-05)
+
+Choices made while building points 1 to 4; the owner has not reviewed them yet.
+
+- Waiting and the sieve are asked for by the caller (`wait_seconds` up to 300, `sieve`); an
+  `add_document` without them works as before. An assistant that files what the user asked
+  to save sends no `sieve`; one that passes every attachment sends it.
+- A reading that outlasts the wait answers `status: "reading"` with the batch number; the
+  reading goes on, detached from the call, and the documents are found by the batch.
+- The answer has the verbatim text of every document, not the title: titles are made by a
+  later stage and would add a model call to the wait. This departs from point 1.
+- The sieve: under 40 letters and digits is not a document (the threshold of «ИИшечка»);
+  otherwise `openai/gpt-6-luna` judges the text, and doubt or an unreadable reply keeps the
+  item (the owner can delete a kept item, a dropped one is lost). A rejected item is deleted
+  whole, bytes included, and its hash is remembered, so the same attachment sent again with
+  `sieve` is not read a second time. Sent without `sieve` it is kept.
+- "Two queues" is built as reading at once beside a running batch: the originals an
+  assistant waits for are claimed and the background run skips them. There is no second
+  queue to drain.
+- Photos are joined only inside one call; a JPEG goes into the PDF byte for byte, the page
+  is turned by the EXIF orientation.
+
 ## Open questions
 
-- What `add_document` returns when the reading does not fit the time limit.
-- The sieve: the threshold, which model call judges "not a document", what happens to the
-  bytes of a rejected item.
 - How a user of «ИИшечка» maps to an account of the librarian (a token per user?).
 - Results of the bench: the model, flattening.
 

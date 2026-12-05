@@ -41,7 +41,8 @@ date_from/date_to — документы в периоде или без дат�
 другой ключ в missing — характеристика с этим ключом (вместе с attrs по нему — значение или её нет).
 Если в документе нет однозначного ответа, так и скажи, не додумывай.
 title — короткое название документа для списка, summary — его резюме.
-По умолчанию отдаются только резюме без персональных данных. Суть документа (layer=essential) и
+По умолчанию отдаются только резюме без персональных данных. Суть документа (layer=essential в
+get_document или essential=true в search_documents, тогда суть придёт у каждого найденного) и
 дословный текст (layer=verbatim) запрашивай, только если резюме не хватает для ответа: в них есть
 имена, номера и названия организаций. review перечисляет, что владелец ещё не проверил
 (границы документа, резюме); пустой список — замечаний нет.
@@ -49,11 +50,20 @@ update_document меняет документ: вызывай его, тольк
 («это мамин документ», «дата — 12 сентября»), а не по своей догадке, и передай в reason его слова.
 Правка видна как правка ассистента, пока владелец её не подтвердит; то, что владелец задал вручную,
 ассистент изменить не может.
-add_document кладёт в библиотеку новый документ, когда пользователь просит его сохранить: файл
-(content в base64 и name с расширением, до 20 МБ), текст (text) или публичную ссылку на файл или
-папку Яндекс Диска, Nextcloud или Google Drive (link; так же и для файлов больше 20 МБ). persons и
-attrs — только то, что сказал пользователь; не знаешь, чей документ, — не указывай, библиотека найдёт
-имя в тексте. reason — его слова. Документ появится в поиске через несколько минут (batch — номер пачки).`
+add_document кладёт в библиотеку новый документ: файл (content в base64 и name с расширением),
+несколько файлов одного сообщения (files; фотографии страниц склеиваются в один файл по порядку,
+на документы библиотека разделит его сама; всего до 20 МБ), текст (text) или публичную ссылку на
+файл или папку Яндекс Диска, Nextcloud или Google Drive (link; так же и для файлов больше 20 МБ).
+persons и attrs — только то, что сказал пользователь; не знаешь, чей документ, — не указывай,
+библиотека найдёт имя в тексте. reason — его слова.
+Без wait_seconds файл читается в фоне и появляется в поиске через несколько минут (status=queued,
+batch — номер пачки). С wait_seconds (до 300) вызов ждёт чтения: status=read и documents с дословным
+текстом каждого документа, по нему и отвечай пользователю, сам вложение не распознавай; название,
+резюме и дата появятся чуть позже. Не успело — status=reading, чтение продолжается, документы найдёшь
+по batch. status=known — файл в библиотеке уже был.
+sieve=true ставь, когда пользователь не просил сохранять, а просто прислал вложение: библиотека сама
+решит, документ ли это. Не-документ (мало текста, мем, скриншот переписки) она не сохранит:
+status=not_document, в not_kept причина. Без sieve сохраняется всё присланное.`
 
 // Server serves the MCP endpoint for every account under one data root.
 type Server struct {
@@ -196,7 +206,7 @@ func (s *Server) forAccount(a *account.Account) (*mcp.Server, error) {
 	mcp.AddTool(srv, &mcp.Tool{Name: "get_document",
 		Description: "Документ по id: резюме (по умолчанию), суть (essential) или дословный текст (verbatim)."}, t.get)
 	mcp.AddTool(srv, &mcp.Tool{Name: "add_document",
-		Description: "Положить в библиотеку файл (content в base64 с name), текст (text) или публичную облачную ссылку (link), когда пользователь просит сохранить документ. Обработка идёт в фоне, документы появляются в поиске через несколько минут."}, t.add)
+		Description: "Положить в библиотеку файл (content в base64 с name), несколько файлов одного сообщения (files), текст (text) или публичную облачную ссылку (link). С wait_seconds вызов ждёт чтения и возвращает дословный текст документов; с sieve библиотека сама отсеивает не-документы. Без них обработка идёт в фоне, документы появляются в поиске через несколько минут."}, t.add)
 	s.servers[a.ID] = srv
 	return srv, nil
 }
@@ -276,6 +286,9 @@ type searchIn struct {
 	Missing  []string `json:"missing,omitempty" jsonschema:"характеристики, которых может не быть: date, person или ключ характеристики. Без фильтра по ней — только документы без неё; с фильтром — подходящие по фильтру или без неё"`
 	Offset   int      `json:"offset,omitempty" jsonschema:"сколько первых документов пропустить: next_offset из прошлого ответа"`
 	Limit    int      `json:"limit,omitempty" jsonschema:"сколько документов вернуть, до 50 (по умолчанию 20)"`
+	// Essential is for the owner's own assistant, which answers from the
+	// essential text and not from the summary (ADR-0009).
+	Essential bool `json:"essential,omitempty" jsonschema:"true — у каждого документа ещё и суть (essential): полный смысл с именами, номерами и организациями. Только когда по резюме не ответить"`
 }
 
 type docOut struct {
@@ -286,6 +299,7 @@ type docOut struct {
 	Pages       int                 `json:"pages"`
 	Title       string              `json:"title,omitempty"`
 	Summary     string              `json:"summary"`
+	Essential   string              `json:"essential,omitempty"`
 	Attrs       map[string][]string `json:"attrs,omitempty"`
 	Guessed     []string            `json:"guessed,omitempty"`
 	Batches     []int64             `json:"batches,omitempty"`
@@ -326,8 +340,16 @@ func (t *tools) search(ctx context.Context, _ *mcp.CallToolRequest, in searchIn)
 	}
 	out := searchOut{Total: total, Documents: []docOut{}}
 	for _, h := range hits {
-		out.Documents = append(out.Documents, docOut{ID: h.DocID, Date: h.Date, DatePartial: h.Partial, Persons: nonNil(h.Persons),
-			Pages: h.Pages, Title: h.Title, Summary: h.Summary, Attrs: h.Attrs, Guessed: h.Guessed, Batches: h.Batches, Review: nonNil(h.Review)})
+		d := docOut{ID: h.DocID, Date: h.Date, DatePartial: h.Partial, Persons: nonNil(h.Persons),
+			Pages: h.Pages, Title: h.Title, Summary: h.Summary, Attrs: h.Attrs, Guessed: h.Guessed, Batches: h.Batches, Review: nonNil(h.Review)}
+		if in.Essential {
+			_, tx, err := t.cat.GetDocument(ctx, h.DocID)
+			if err != nil {
+				return nil, searchOut{}, err
+			}
+			d.Essential = tx.Essential
+		}
+		out.Documents = append(out.Documents, d)
 	}
 	if next := in.Offset + len(hits); len(hits) > 0 && next < total {
 		out.NextOffset = next

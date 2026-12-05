@@ -139,6 +139,14 @@ func TestServerIsolationAndTools(t *testing.T) {
 	if strings.Contains(string(fb), "Семья") || strings.Contains(string(fb), "scan.pdf") {
 		t.Errorf("search leaks source paths: %s", fb)
 	}
+	// The essential text comes with the results only when asked for.
+	if strings.Contains(string(fb), "Иванов") || strings.Contains(string(fb), `"essential"`) {
+		t.Errorf("search gives the essential text unasked: %s", fb)
+	}
+	full, _ := call(t, a, "search_documents", map[string]any{"query": "эхокардиографию", "essential": true})
+	if fb, _ := json.Marshal(full); !strings.Contains(string(fb), "Пациент: Иванов") || strings.Contains(string(fb), docB) {
+		t.Errorf("search with the essential text: %s", fb)
+	}
 	byPerson, _ := call(t, a, "search_documents", map[string]any{"person": "Pa", "date_from": "2022-01-01", "date_to": "2022-12-31"})
 	if docs, _ := byPerson["documents"].([]any); len(docs) != 1 {
 		t.Errorf("person and date filter: %v", byPerson)

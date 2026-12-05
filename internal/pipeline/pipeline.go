@@ -35,6 +35,9 @@ type Tools struct {
 	// Model opens the model router; the returned function closes it.
 	Model   func(ctx context.Context) (router.Chatter, func(), error)
 	Workers int
+	// Skip names originals a run leaves alone: those being read for an
+	// assistant that waits (Worker.Read).
+	Skip func(sha string) bool
 }
 
 // Pending counts the work waiting in each stage.
@@ -127,7 +130,7 @@ func Run(ctx context.Context, a *account.Account, c *catalog.Catalog, t Tools, p
 
 	progress("extract")
 	ex := &extract.Stage{Catalog: c, Poppler: t.Poppler, OCR: model}
-	rep.Extract, err = ex.Run(ctx, extract.Options{Account: a.ID, Workers: workers})
+	rep.Extract, err = ex.Run(ctx, extract.Options{Account: a.ID, Workers: workers, Skip: t.Skip})
 	if rep.Extract != nil {
 		rep.CostUSD += rep.Extract.CostUSD
 		note("распознавание", nil, rep.Extract.Errors)
@@ -139,7 +142,7 @@ func Run(ctx context.Context, a *account.Account, c *catalog.Catalog, t Tools, p
 
 	progress("split")
 	sp := &split.Stage{Catalog: c, Model: model}
-	rep.Split, err = sp.Run(ctx, split.Options{Account: a.ID})
+	rep.Split, err = sp.Run(ctx, split.Options{Account: a.ID, Skip: t.Skip})
 	if rep.Split != nil {
 		rep.CostUSD += rep.Split.CostUSD
 	}

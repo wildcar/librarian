@@ -4,6 +4,20 @@ Older entries moved from `AGENTS/HISTORY.md`, newest first.
 
 ---
 
+## 2026-10-21 · Web interface: login by letter and the document tree
+- What: ADR-0007 (web + e-mail login for people and assistants, OAuth for MCP next); `service.sqlite` registry (e-mails, one-time links, sessions); letters over SMTP to the local Postfix; web login (button on the link page, the asking browser polls); tree with chosen levels and the document page; `/mcp` routed explicitly; `account email|unbind|list`, `login-link`.
+- Why: owner wants uploads and an overview in a browser and one e-mail login for the web and assistants.
+- Files: docs/adr/0007-web-interface-and-email-login.md, internal/users/*, internal/mail/mail.go, internal/web/*, internal/catalog/shelf.go, internal/catalog/dates.go, internal/mcpserver/server.go, cmd/librarian/main.go, deploy/librarian.service
+- Fixes-on-the-fly: the registry was created 0644 (chmod 0600, unit `UMask=0077`); a link outlived its e-mail's unbinding.; `Referrer-Policy: no-referrer` made browsers post the login button with `Origin: null`, refused as a foreign site (now `same-origin`).
+- Next: SPF/DKIM/DMARC and PTR for wildcar.ru; OAuth for MCP; background pipeline and uploads.
+
+## 2026-10-21 · Refinement by an assistant over MCP
+- What: MCP `update_document` (persons, characteristics, date; reason required) marked `assistant`, below the owner and above batch/rule; review until `doc confirm` / `doc revert`; every refinement logged in `doc_changes`; `index.Doc` reindexes one document.
+- Why: owner wants corrections said to the assistant ("this is mother's") to reach the library, visibly marked.
+- Files: internal/catalog/manual.go, internal/catalog/catalog.go, internal/catalog/persons.go, internal/catalog/batches.go, internal/index/index.go, internal/mcpserver/*, internal/report/report.go, cmd/librarian/main.go, docs/adr/0006-batches-and-characteristics.md
+- Fixes-on-the-fly: a jsonschema description starting with «ключ=…» made AddTool panic for every account; reworded, the test caught it.
+- Next: characteristics read by a model; `add_document` uploads as batches.
+
 ## 2026-10-21 · Manual refinement of one document
 - What: `librarian doc set` (person link/unlink, characteristics add/rule out, date full/partial/none/clear) and `doc show` with provenance; index never re-derives what the owner ruled out; MCP date source «уточнена владельцем».
 - Why: owner: documents get refined later (date, person, outdated facts) and the refinement must hold.

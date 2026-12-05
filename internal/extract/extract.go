@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -57,6 +58,11 @@ type Options struct {
 	Workers int  // parallel OCR calls
 	Limit   int  // originals per run; 0 means all pending
 	DryRun  bool // count and estimate only, no model calls
+	// Only limits the run to these originals (sha256); Skip leaves out the
+	// originals another reader has taken (ADR-0009: an item an assistant
+	// waits for is read apart from the batches).
+	Only []string
+	Skip func(sha string) bool
 }
 
 // Report summarises one run.
@@ -101,6 +107,9 @@ func (s *Stage) Run(ctx context.Context, o Options) (*Report, error) {
 	if err != nil {
 		return nil, err
 	}
+	pending = slices.DeleteFunc(pending, func(p catalog.Pending) bool {
+		return (o.Only != nil && !slices.Contains(o.Only, p.SHA256)) || (o.Skip != nil && o.Skip(p.SHA256))
+	})
 	rep := &Report{Originals: len(pending)}
 	for _, p := range pending {
 		if err := ctx.Err(); err != nil {

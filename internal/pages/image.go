@@ -25,13 +25,13 @@ var ImageTypes = map[string]bool{
 
 // PrepareImage reads an image original and returns it as a grayscale JPEG with
 // the long side at most longSide pixels: the same shape as rendered PDF pages.
+// A phone photo is turned upright as its EXIF orientation says.
 func PrepareImage(path string, longSide int) ([]byte, error) {
-	f, err := os.Open(path)
+	raw, err := os.ReadFile(path)
 	if err != nil {
 		return nil, err
 	}
-	defer f.Close()
-	src, _, err := image.Decode(f)
+	src, _, err := image.Decode(bytes.NewReader(raw))
 	if err != nil {
 		return nil, fmt.Errorf("decode %s: %w", path, err)
 	}
@@ -46,6 +46,7 @@ func PrepareImage(path string, longSide int) ([]byte, error) {
 	}
 	dst := image.NewGray(image.Rect(0, 0, max(1, int(float64(w)*scale)), max(1, int(float64(h)*scale))))
 	draw.CatmullRom.Scale(dst, dst.Bounds(), src, b, draw.Src, nil)
+	dst = upright(dst, Orientation(raw))
 	var buf bytes.Buffer
 	if err := jpeg.Encode(&buf, dst, &jpeg.Options{Quality: 88}); err != nil {
 		return nil, fmt.Errorf("encode %s: %w", path, err)

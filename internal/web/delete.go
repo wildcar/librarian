@@ -3,12 +3,10 @@ package web
 import (
 	"errors"
 	"net/http"
-	"os"
-	"path/filepath"
-	"strings"
 
 	"github.com/wildcar/librarian/internal/catalog"
 	"github.com/wildcar/librarian/internal/cut"
+	"github.com/wildcar/librarian/internal/intake"
 )
 
 // deleteDoc removes a document for good (ADR-0008): the owner's act in the
@@ -35,16 +33,8 @@ func (s *Server) deleteDoc(w http.ResponseWriter, r *http.Request, v viewer) {
 	if err := cut.Remove(root, rm.Document, rm.Whole); err != nil {
 		s.log.Printf("delete %s: piece: %v", id, err)
 	}
-	store := filepath.Join(root, "files") + string(filepath.Separator)
-	for _, uri := range rm.Kept {
-		p := filepath.Clean(filepath.FromSlash(strings.TrimPrefix(uri, "file://")))
-		if !strings.HasPrefix(p, store) {
-			s.log.Printf("delete %s: %s is outside the store, left alone", id, p)
-			continue
-		}
-		if err := os.Remove(p); err != nil && !os.IsNotExist(err) {
-			s.log.Printf("delete %s: %v", id, err)
-		}
+	if err := intake.Discard(root, rm.Kept); err != nil {
+		s.log.Printf("delete %s: %v", id, err)
 	}
 	s.log.Printf("%s: document %s deleted by the owner (original removed: %v)", v.Acc.ID, id, rm.Whole)
 	text := "Документ удалён из библиотеки."

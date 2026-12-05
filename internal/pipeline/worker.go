@@ -72,6 +72,7 @@ type Worker struct {
 	mu       sync.Mutex
 	status   map[string]Status
 	approved map[string]float64 // an estimate the owner allowed
+	claimed  map[string]bool    // "account/sha256": originals Read is reading now
 	jobs     map[string][]job
 	kick     chan struct{}
 	log      *log.Logger
@@ -238,7 +239,9 @@ func (w *Worker) one(ctx context.Context, id string) error {
 	w.set(id, func(s *Status) {
 		s.State, s.Stage, s.Started, s.Ended, s.CostUSD, s.Errors = Running, "", time.Now(), time.Time{}, 0, nil
 	})
-	rep, err := Run(ctx, a, c, w.Tools, func(stage string) { w.set(id, func(s *Status) { s.Stage = stage }) })
+	tools := w.Tools
+	tools.Skip = func(sha string) bool { return w.isClaimed(id, sha) }
+	rep, err := Run(ctx, a, c, tools, func(stage string) { w.set(id, func(s *Status) { s.Stage = stage }) })
 	if errors.Is(err, ErrBusy) {
 		w.set(id, func(s *Status) { s.State, s.Stage = Held, "занят другим запуском" })
 		return nil

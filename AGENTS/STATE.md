@@ -14,21 +14,21 @@ whose document storage the librarian replaces (ADR-0009).
 ## Now
 
 - Live at `https://lib.iishu.ru` on `homesrv` (dev and prod) since 2026-12-05: web interface and MCP at `/mcp`; deployed after every code change (`deploy/README.md`). The old address `lib.wildcar.ru` is switched off without a redirect; assistants connected there must be connected again at the new address. Login letters come from `library@iishu.ru`.
-- Decided 2026-12-05, not built yet (ADR-0008, ADR-0009; ⏳ in SPEC): virtual tree over WebDAV with application passwords, person as an ordinary characteristic, `add_document` that waits and returns the reading, sieve in the library, photos of one message joined into a PDF, two queues, search by meaning through a shared local embedding service.
-- MCP tools: `list_persons`, `search_documents` (paging, `missing`, `attrs`, `batch`), `get_document` (summary, essential, verbatim), `update_document`, `add_document` (a file in base64, a text or a cloud link; not yet tried by a real assistant).
+- Decided 2026-12-05, not built yet (ADR-0008, ADR-0009; ⏳ in SPEC): virtual tree over WebDAV with application passwords, person as an ordinary characteristic, search by meaning through a shared local embedding service.
+- MCP tools: `list_persons`, `search_documents` (paging, `missing`, `attrs`, `batch`), `get_document` (summary, essential, verbatim), `update_document`, `add_document` (a file, several files of one message, a text or a cloud link). Since 2026-12-05 (SPEC 16) it can wait for the reading (`wait_seconds`, answer `read` with the verbatim text of each document) and sift non-documents (`sieve`); `search_documents` gives the essential text with `essential: true`. Tried on a throwaway dev account with synthetic pictures (two photos became one PDF and two documents in 7 s; a picture without text and a chat transcript were not kept); not yet used by a real assistant or on real phone photos.
 - Web: login by a letter, document tree grouped by chips, document page with edits, «Открыть файл», «Открыть документ» (the PDF piece) and «Удалить документ» (since 2026-12-05), «Входящие», «Загрузить» (files, cloud links), «Папка», «Пачки», «Ассистенты».
 - Intake: folders, uploads, cloud links, MCP; every original is kept in the account's store (folder files are copied since 2026-12-05; a folder taken before is copied on its next intake, e.g. the sample folder of `sergey` is not copied yet). Formats: PDF, images, plain text, .docx/.xlsx, .doc, .xls.
 - Pipeline (the worker in `serve`, or `librarian run`): extract (text layer or Gemini 4 Hydrogen OCR at low reasoning effort, one reading: the tesseract check, `librarian verify`, the page flag and its button in «Входящие» were removed on 2026-12-05; old catalogs keep the unused columns) → split → cut (a PDF of its own for each document of a multi-document PDF, since 2026-12-05; also cut on demand by «Открыть документ») → digest → date → describe → index.
 - OCR round 3 done on the 14 reference pages (2026-12-05, ADR-0002): with reasoning effort low Hydrogen is a fifth cheaper than Argon at the same reading of print, Carbon equal, Neon dearer; the owner switched OCR to Hydrogen at low effort (about $0.015 a page; Argon costs $0.019 since its price doubled on 2026-12-01). Splitting moved to Hydrogen too (31 of 32 sample files cut as Argon cuts them, one extra cut). The service has its own router project `librarian` since 2026-12-05 (token in `/etc/librarian/librarian.env`, backup beside it); its first real scan has not been watched yet. The bench cache from Windows is in `~/librarian-bench` (personal data, outside the repo); the hand-made `reference.json` is still missing. Phone photos not tested: none at hand.
-- Found on the way: `pages.PrepareImage` ignores EXIF orientation (a phone photo may reach the model sideways) and HEIC is not among the image types read.
+- Images are turned by their EXIF orientation since 2026-12-05 (unit-tested, no real phone photo at hand); HEIC is not among the image types read.
 - Account `sergey`: the sample folder (68 documents, batch 1 «ЕБВ») plus the owner's uploads; persons ЕБВ (Папа) and ЕСБ (Я).
 
 ## Next
 
-Order proposed on 2026-12-05; the model bench, the removal of the second reading and the store (copies, PDF pieces, deletion) are done; the owner has not confirmed the rest:
+Order proposed on 2026-12-05; the model bench, the removal of the second reading, the store (copies, PDF pieces, deletion) and the interactive `add_document` are done; the owner has not confirmed the rest:
 
-1. Phone photos through the bench when the owner supplies them: EXIF rotation, flattening (`local/uvdoc`), HEIC.
-2. `add_document`: several files into one PDF, wait for the reading, sieve, priority queue; essential text in search results.
+1. Phone photos through the bench when the owner supplies them: flattening (`local/uvdoc`), HEIC.
+2. The owner reviews the choices of ADR-0009 "As built" (opt-in wait and sieve, no title in the answer, doubt keeps the item).
 3. Embedding service out of the worker of «ИИшечка»; vectors of the essential text; combined search.
 4. WebDAV: virtual tree, upload folder, application passwords.
 5. Switch «ИИшечка» to the librarian; load its 16 filed documents.
@@ -36,7 +36,6 @@ Order proposed on 2026-12-05; the model bench, the removal of the second reading
 ## Open questions
 
 - Backup of the store and the catalog (the only copy now); deferred by the owner.
-- `add_document`: what it returns when the reading outlasts the wait; the sieve's threshold, its model call, the fate of rejected bytes.
 - How a user of «ИИшечка» maps to an account (a token per user?).
 - WebDAV: top-level groupings, undated names, upload limits; collections as folders.
 - Default grouping of the web tree now that an account is one human.
@@ -49,5 +48,6 @@ Order proposed on 2026-12-05; the model bench, the removal of the second reading
 - Search ranking: bm25 favours short texts that mention a word; tune on real questions.
 - Date sanity: device clocks (an ECG dated 1970), dates before the person's birth.
 - `extract` processes originals one after another, pages in parallel.
+- The sieve's model call is not counted in any cost report; a file stored a moment before its reading is claimed could be taken by a running batch too (read twice, nothing lost).
 - No linter beyond `go vet` / `gofmt`; `tools/ocrbench` has no tests (throwaway harness).
 - Router provider `codex-oauth` disabled; GPT models via codex subscription not benchmarked.
