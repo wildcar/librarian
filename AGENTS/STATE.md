@@ -27,11 +27,12 @@ whose document storage the librarian replaces (ADR-0009).
 
 Order proposed on 2026-12-05; the model bench, the removal of the second reading, the store (copies, PDF pieces, deletion) and the interactive `add_document` are done; the owner has not confirmed the rest:
 
+0. The web interface on a phone (owner, 2026-12-05): users of «ИИшечка» open documents from the chat on a phone, and the pages were made for a desktop; look at the document page first.
 1. Phone photos through the bench when the owner supplies them: flattening (`local/uvdoc`), HEIC.
 2. The owner reviews the choices of ADR-0009 "As built" (opt-in wait and sieve, no title in the answer, doubt keeps the item).
 3. Embedding service out of the worker of «ИИшечка»; vectors of the essential text; combined search.
 4. WebDAV: virtual tree, upload folder, application passwords.
-5. «ИИшечка» is switched in code (2026-12-05, `../agentish` commit `66438fa`, its ADR-0007): uploads go through `add_document` with `files`, `wait_seconds` and `sieve`; a turn searches with `any_word` and `essential`; each of its users has an account token, set by the admin there. Live in production since 2026-12-05: the owner set `LIBRARY_URL`, created an account and a token per user and carried the old documents over (`docs-to-library`). Account ids stay technical names; making the id equal to the e-mail was weighed and left (owner, 2026-12-05: the id is the data folder, part of the token and the label sent to the router).
+5. «ИИшечка» is switched in code (2026-12-05, `../agentish` commit `66438fa`, its ADR-0007): uploads go through `add_document` with `files`, `wait_seconds` and `sieve`; a turn searches with `any_word` and `essential`; each of its users has an account token, set by the admin there. Live in production since 2026-12-05: the owner set `LIBRARY_URL`, created an account and a token per user, carried the old documents over and checked a real document (the chip appeared, the answer came, the document opened from the library); the leftovers of its own filing are removed there (`bd29c8d`). Account ids stay technical names; making the id equal to the e-mail was weighed and left (owner, 2026-12-05: the id is the data folder, part of the token and the label sent to the router).
 
 ## Open questions
 
