@@ -1,6 +1,6 @@
 # ADR-0003: Splitting multi-document scans — whole-file model call, rules as a check
 
-**Status:** Accepted (2026-10-19)
+**Status:** Accepted (2026-10-19); the model changed to Gemini 4 Hydrogen at low reasoning effort on 2026-12-05 (owner). Checked on the 32 sample files over the same page texts: 31 cut exactly as Argon cuts them, one handwritten note on the back of a printout made a document of its own (69 documents against 68); $0.21 against $0.39
 **Date:** 2026-10-19
 **Deciders:** wildcar
 **Scope:** splitting stage; `tools/ocrbench/split.py`

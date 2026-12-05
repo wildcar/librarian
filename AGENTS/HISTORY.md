@@ -4,6 +4,12 @@ Newest first. Each entry ≤5 lines using the format defined in `AGENTS.md`.
 
 ---
 
+## 2026-12-05 · Splitting on Hydrogen; the service gets its own router project
+- What: `split.DefaultModel` is `google/gemini-4-hydrogen` with effort `low`; router project `librarian` set up by invitation, its token installed in the service's env file (backup beside it), service restarted.
+- Why: owner's decisions. Splitting checked on the 32 sample files over the cached page texts: 31 as Argon, one extra cut (69 documents against 68), $0.21 against $0.39.
+- Files: internal/split/split.go, docs/adr/000{2,3}-*.md, AGENTS/{SPEC,STATE,MEMORY,ENV}.md
+- Next: move the service to lib.iishu.ru once the DNS record exists; remove the second reading.
+
 ## 2026-12-05 · OCR switched to Gemini 4 Hydrogen at low reasoning effort
 - What: `extract.DefaultModel` is `google/gemini-4-hydrogen`, every OCR call sends `params.reasoning.effort = "low"` (`router.ChatRequest.Effort`), dry-run estimate $0.015 a page; stored Argon pages are kept; splitting still uses Argon.
 - Why: owner's decision after round 3: a fifth cheaper than Argon at the same reading of print; without the effort the model costs three times as much.
@@ -183,10 +189,3 @@ Newest first. Each entry ≤5 lines using the format defined in `AGENTS.md`.
 - Why: a referral or report with two dates in the summary's first sentence stayed undated; owner: the creation date is the main date.
 - Files: internal/dating/*, internal/catalog/dates.go, internal/catalog/catalog.go, internal/catalog/persons.go, internal/index/index.go, internal/mcpserver/server.go, internal/report/report.go, cmd/librarian/main.go, AGENTS/SPEC.md
 - Next: open characteristics and tags; one command for the whole pipeline.
-
-## 2026-10-21 · Search pages through the whole archive; review reasons
-- What: search_documents returns total and next_offset, lists everything without words, searches by absent date/person (`missing`); `review` lists kinds of open checks in search and get_document.
-- Why: an assistant's feedback could not tell whether it had seen the whole archive (59 of 60) or what needs_review meant.
-- Files: internal/catalog/persons.go, internal/mcpserver/server.go, internal/mcpserver/server_test.go, AGENTS/SPEC.md, AGENTS/MEMORY.md
-- Fixes-on-the-fly: get_document `checks` echoed the leak check's hit (a caught name); reasons now name the kind only.
-- Next: document date as creation date with no undated dated documents (replace DateFromSummary); open characteristics and tags.

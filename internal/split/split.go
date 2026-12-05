@@ -17,8 +17,13 @@ import (
 // Pipeline is the version of this stage.
 const Pipeline = 1
 
-// DefaultModel is the splitter chosen in ADR-0003.
-const DefaultModel = "google/gemini-4-argon"
+// DefaultModel is the splitter: the model that reads the pages (ADR-0003,
+// changed with the OCR model on 2026-12-05).
+const DefaultModel = "google/gemini-4-hydrogen"
+
+// Effort is the reasoning effort the call asks for; the provider's default
+// bills several times as much (ADR-0002, round 3).
+const Effort = "low"
 
 // PageChars is how much of each page the model sees, as in the experiment.
 const PageChars = 2500
@@ -205,7 +210,7 @@ func (s *Stage) ask(ctx context.Context, o Options, texts []string) ([]int, rout
 		}
 		fmt.Fprintf(&b, "===== Страница %d =====\n%s\n\n", i+1, t)
 	}
-	reply, err := s.Model.Chat(ctx, router.ChatRequest{Account: o.Account, Model: o.Model, Text: b.String()})
+	reply, err := s.Model.Chat(ctx, router.ChatRequest{Account: o.Account, Model: o.Model, Text: b.String(), Effort: Effort})
 	if err != nil {
 		return nil, reply, err
 	}

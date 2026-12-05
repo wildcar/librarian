@@ -132,7 +132,7 @@ and Carbon $4 / $20 (doubled on 2026-12-01), Neon $3 / $15, Hydrogen $1.5 / $7.5
 Outcome (owner, 2026-12-05): the primary model becomes `google/gemini-4-hydrogen` with
 `params.reasoning.effort = "low"` in every OCR call: a fifth cheaper and a little faster
 at the same reading of print. Pages already read by Argon are not read again. Splitting
-(ADR-0003) keeps Argon: it was measured with it and is a small text call. Not measured: the 135-fact reference score, the
+(ADR-0003) moved to Hydrogen the same day. Not measured: the 135-fact reference score, the
 full 156 pages, phone photos (EXIF orientation, flattening) — no photos were at hand.
 
 ## Consequences
