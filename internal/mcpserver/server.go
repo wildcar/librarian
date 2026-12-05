@@ -295,6 +295,7 @@ type searchIn struct {
 	DateTo   string   `json:"date_to,omitempty" jsonschema:"не позже этой даты документа, ГГГГ-ММ-ДД"`
 	Attrs    []string `json:"attrs,omitempty" jsonschema:"характеристики «ключ=значение»; должны выполняться все"`
 	Batch    int64    `json:"batch,omitempty" jsonschema:"номер пачки: только документы, пришедшие в ней"`
+	IDs      []string `json:"ids,omitempty" jsonschema:"только эти документы, по id (до 50): вернуться к документам, по которым уже отвечали"`
 	Missing  []string `json:"missing,omitempty" jsonschema:"характеристики, которых может не быть: date, person или ключ характеристики. Без фильтра по ней — только документы без неё; с фильтром — подходящие по фильтру или без неё"`
 	Offset   int      `json:"offset,omitempty" jsonschema:"сколько первых документов пропустить: next_offset из прошлого ответа"`
 	Limit    int      `json:"limit,omitempty" jsonschema:"сколько документов вернуть, до 50 (по умолчанию 20)"`
@@ -343,9 +344,12 @@ func (t *tools) search(ctx context.Context, _ *mcp.CallToolRequest, in searchIn)
 	if in.Offset < 0 {
 		return nil, searchOut{}, fmt.Errorf("offset не может быть отрицательным")
 	}
+	if len(in.IDs) > 50 {
+		return nil, searchOut{}, fmt.Errorf("ids: не больше 50 документов за раз")
+	}
 	q := catalog.SearchQuery{
 		Text: in.Query, AnyWord: in.AnyWord, Person: in.Person, DateFrom: in.DateFrom, DateTo: in.DateTo,
-		Attrs: attrs, Batch: in.Batch, Missing: in.Missing, Offset: in.Offset, Limit: in.Limit,
+		Attrs: attrs, Batch: in.Batch, IDs: in.IDs, Missing: in.Missing, Offset: in.Offset, Limit: in.Limit,
 	}
 	q.VectorModel, q.Vector = t.meaning(ctx, in.Query)
 	hits, total, err := t.cat.Search(ctx, q)

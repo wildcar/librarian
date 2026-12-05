@@ -4,6 +4,12 @@ Newest first. Each entry ≤5 lines using the format defined in `AGENTS.md`.
 
 ---
 
+## 2026-12-05 · `search_documents` by document ids
+- What: `ids` (up to 50) limits a search to the named documents (`catalog.SearchQuery.IDs`).
+- Why: owner, 2026-12-05: after a right answer about the last visit, the follow-up «покажи назначения» in «ИИшечка» found other papers and the model took its answer back. «ИИшечка» now remembers the documents of a turn and asks for them again by id.
+- Files: internal/catalog/persons.go, internal/mcpserver/server.go, internal/mcpserver/server_test.go, AGENTS/SPEC.md
+- Next: the owner updates «ИИшечка» and tries the follow-up again.
+
 ## 2026-12-05 · Search finds by title and characteristics, the newest first
 - What: the full-text index gets a third column, labels (title and characteristic values, migration 27, weight 4); vectors are headed by the labels; a query merges three lists: words, labels by date, meaning (`catalog.searchAsked`).
 - Why: owner, 2026-12-05: «ИИшечка» answered «последний приём гастроэнтеролога» from a bill of 2022; six records with the specialty «гастроэнтеролог», four of 2026, were not found: the word is in their characteristic, not in their text.
@@ -181,9 +187,3 @@ Newest first. Each entry ≤5 lines using the format defined in `AGENTS.md`.
 - Then: the summary rarely names the author, so the specialty was missing or guessed from referrals; `describe` also reads the essential text (migration 16 describes again) with the summary's leak checks on the title and values.
 - Then: owner asked for the specialty to be guessed from the content when not written, marked as a guess (migration 17, `model:guess`, «догадка», MCP `guessed`).
 - Next: the original file on the document page; the inbox.
-
-## 2026-10-22 · Short document titles; shorter login texts
-- What: a `title` stage after the summary names each document in 2–6 words from the summary (catalog migration 14, `texts.title`, reset when the summary changes); the tree, the document page and MCP use it; login and «Проверьте почту» texts shortened; a year-less date showed as «16.--09».
-- Why: owner found list captions long and uneven («Это …», dates in three formats, «оформленные в частной клинике»).
-- Files: internal/titling/, internal/catalog/{titles,texts,shelf,persons}.go, internal/pipeline/pipeline.go, internal/web/, internal/mcpserver/server.go
-- Next: DOCX/XLSX; archives.

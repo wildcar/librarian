@@ -243,6 +243,9 @@ type SearchQuery struct {
 	DateTo   string
 	Attrs    []Attr // every one must hold
 	Batch    int64  // documents that came in this batch; 0 = any
+	// IDs keeps the search to these documents: for an assistant that comes
+	// back to the documents an earlier answer rested on.
+	IDs []string
 	// Missing names characteristics that may be absent: MissingDate,
 	// MissingPerson or any characteristic key. With a filter on that
 	// characteristic, a document without it also passes; without a filter,
@@ -383,6 +386,12 @@ func (q SearchQuery) filters() (where []string, args []any) {
 	if q.Batch != 0 {
 		where = append(where, "d.sha256 IN (SELECT sha256 FROM batch_originals WHERE batch_id = ?)")
 		args = append(args, q.Batch)
+	}
+	if len(q.IDs) > 0 {
+		where = append(where, "d.id IN (?"+strings.Repeat(", ?", len(q.IDs)-1)+")")
+		for _, id := range q.IDs {
+			args = append(args, id)
+		}
 	}
 
 	return where, args

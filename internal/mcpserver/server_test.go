@@ -452,6 +452,13 @@ func TestSearchByLabelsNewestFirst(t *testing.T) {
 	if got, want := ids(t, out), []string{latest, autumn, bill}; !slices.Equal(got, want) {
 		t.Errorf("found %v, want the newest record first: %v", got, want)
 	}
+	// By id: the documents an earlier answer rested on, whatever the words.
+	out, _ = call(t, s, "search_documents", map[string]any{"ids": []string{bill, autumn, "no-such-1"}, "essential": true})
+	byID := ids(t, out)
+	slices.Sort(byID)
+	if want := []string{bill, autumn}; !slices.Equal(byID, want) {
+		t.Errorf("by id: %v, want %v", byID, want)
+	}
 	// Exact words find by the characteristic too.
 	out, _ = call(t, s, "search_documents", map[string]any{"query": "гастроэнтеролог рекомендации"})
 	got := ids(t, out)
