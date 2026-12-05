@@ -1014,7 +1014,7 @@ func stage(ctx context.Context, c *catalog.Catalog, withCheck bool) (*extract.St
 }
 
 // dialRouter connects to the router as the site in LIBRARIAN_PUBLIC_URL, so
-// the router's journal and the providers see lib.wildcar.ru, not the router.
+// the router's journal and the providers see lib.iishu.ru, not the router.
 func dialRouter(ctx context.Context, url, token string) (*router.Client, error) {
 	rc, err := router.Dial(ctx, url, token)
 	if err != nil {

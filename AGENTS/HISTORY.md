@@ -4,6 +4,12 @@ Newest first. Each entry ≤5 lines using the format defined in `AGENTS.md`.
 
 ---
 
+## 2026-12-05 · The service moved to lib.iishu.ru
+- What: certificate and Apache vhost for `lib.iishu.ru`, `LIBRARIAN_PUBLIC_URL=https://lib.iishu.ru`, `MAIL_FROM=library@iishu.ru`; the vhost `lib.wildcar.ru` disabled without a redirect.
+- Why: owner's decision; the router project `librarian` already names this site.
+- Files: deploy/apache-lib.iishu.ru.conf (renamed), deploy/{README.md,librarian.service}, README.md, AGENTS/{SPEC,STATE,ENV}.md, docs/adr/0007-*.md
+- Next: reconnect assistants at the new address; remove the second reading.
+
 ## 2026-12-05 · Splitting on Hydrogen; the service gets its own router project
 - What: `split.DefaultModel` is `google/gemini-4-hydrogen` with effort `low`; router project `librarian` set up by invitation, its token installed in the service's env file (backup beside it), service restarted.
 - Why: owner's decisions. Splitting checked on the 32 sample files over the cached page texts: 31 as Argon, one extra cut (69 documents against 68), $0.21 against $0.39.

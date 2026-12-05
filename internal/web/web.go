@@ -40,7 +40,7 @@ const (
 type Config struct {
 	Registry *users.Registry
 	Mail     mail.Sender
-	Public   string // the address people open, e.g. https://lib.wildcar.ru
+	Public   string // the address people open, e.g. https://lib.iishu.ru
 	Catalog  func(*account.Account) (*catalog.Catalog, error)
 	// HasStaticToken says whether the account has a token made by the CLI.
 	HasStaticToken func(*account.Account) bool

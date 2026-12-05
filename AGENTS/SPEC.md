@@ -133,7 +133,7 @@ AGENTS/          agent docs: SPEC, STATE, HISTORY, MEMORY, ENV
 ## Deployment
 
 - A long-running service reachable from the internet over HTTPS: `librarian serve` on the
-  owner's Ubuntu server `homesrv` behind Apache at `https://lib.wildcar.ru` (systemd unit,
+  owner's Ubuntu server `homesrv` behind Apache at `https://lib.iishu.ru` (systemd unit,
   vhost and certificate hook in `deploy/`). The same server is the dev machine.
 - Storage: one directory per account (catalog, files). The catalog
   database is never inside a folder that a sync client rewrites.
@@ -157,7 +157,7 @@ See `AGENTS/STATE.md` for the live Now / Next snapshot.
 ## Data sources & dependencies
 
 - model-router-mcp: `https://mr.wildcar.org/mcp/` over Streamable HTTP, Bearer auth; every call carries
-  `external_user_id="librarian:<account_id>"` (per-account spend; the bench tools use plain `librarian`), `app_name="librarian"` and `app_url` = `LIBRARIAN_PUBLIC_URL` (`https://lib.wildcar.ru`); without `app_url` the router records the requests as its own site.
+  `external_user_id="librarian:<account_id>"` (per-account spend; the bench tools use plain `librarian`), `app_name="librarian"` and `app_url` = `LIBRARIAN_PUBLIC_URL` (`https://lib.iishu.ru`); without `app_url` the router records the requests as its own site.
 - Cloud sources: Yandex Disk, Google Drive, Nextcloud — shared-folder links, read-only.
 - ⏳ Embedding service on `homesrv` (`127.0.0.1`, `multilingual-e5-small`), shared with «ИИшечка» (ADR-0009).
 - poppler command-line tools (`pdftotext`, `pdftoppm`): `poppler-utils` on Linux.

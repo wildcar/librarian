@@ -8,7 +8,7 @@ them (rules first, AI models through
 win). Users work with their archive through an MCP server, from any AI assistant.
 Accounts are isolated from each other.
 
-Status: running at `https://lib.wildcar.ru` (web interface and MCP at `/mcp`); see `AGENTS/SPEC.md`.
+Status: running at `https://lib.iishu.ru` (web interface and MCP at `/mcp`); see `AGENTS/SPEC.md`.
 
 ## Run locally
 
@@ -50,4 +50,4 @@ cloud links, files an assistant sends with `add_document`). Web login is by a le
 - `AGENTS.md` — entrypoint for AI agents working in this repo (workflow, rules, doc map).
 - `AGENTS/SPEC.md` — functional specification.
 - `docs/adr/` — architecture decisions.
-- `deploy/` — deployment on the server; the service runs at `https://lib.wildcar.ru/mcp`.
+- `deploy/` — deployment on the server; the service runs at `https://lib.iishu.ru/mcp`.

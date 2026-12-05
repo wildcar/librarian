@@ -1,6 +1,6 @@
 # ADR-0007: Web interface and e-mail login for people and assistants
 
-**Status:** Accepted (2026-10-21)
+**Status:** Accepted (2026-10-21); since 2026-12-05 the service lives at `lib.iishu.ru` and sends from `library@iishu.ru` (the names below are those of the day of the decision)
 **Date:** 2026-10-21
 **Deciders:** wildcar
 **Scope:** service-level user registry, `librarian serve` (web pages, OAuth endpoints, background pipeline), mail sending, Apache vhost `lib.wildcar.ru`, ADR-0004 (authentication, intake channels)

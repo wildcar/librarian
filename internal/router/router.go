@@ -73,7 +73,7 @@ func Dial(ctx context.Context, endpoint, token string) (*Client, error) {
 }
 
 // SetApp names the site the requests come from (app_url, e.g.
-// https://lib.wildcar.ru): the router logs it and passes it to providers.
+// https://lib.iishu.ru): the router logs it and passes it to providers.
 // Unset, the router records the requests as its own.
 func (c *Client) SetApp(url string) { c.appURL = url }
 
