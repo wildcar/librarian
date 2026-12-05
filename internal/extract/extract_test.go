@@ -73,8 +73,8 @@ func (f *fakeOCR) Chat(ctx context.Context, r router.ChatRequest) (router.ChatRe
 	if f.fail[f.calls] {
 		return router.ChatReply{}, errors.New("provider rate limit")
 	}
-	if len(r.ImagesB64) != 1 || r.ImageMIME != "image/jpeg" || r.Account == "" {
-		return router.ChatReply{}, fmt.Errorf("bad request: %d images, %s, account %q", len(r.ImagesB64), r.ImageMIME, r.Account)
+	if len(r.ImagesB64) != 1 || r.ImageMIME != "image/jpeg" || r.Account == "" || r.Effort != extract.Effort {
+		return router.ChatReply{}, fmt.Errorf("bad request: %d images, %s, account %q, effort %q", len(r.ImagesB64), r.ImageMIME, r.Account, r.Effort)
 	}
 	return router.ChatReply{Text: fmt.Sprintf("распознанный текст %d", f.calls), Model: r.Model, CostUSD: 0.01}, nil
 }

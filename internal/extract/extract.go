@@ -24,12 +24,17 @@ import (
 // redone.
 const Pipeline = 1
 
-// DefaultModel is the OCR model chosen in ADR-0002.
-const DefaultModel = "google/gemini-4-argon"
+// DefaultModel is the OCR model chosen in ADR-0002 (round 3, 2026-12-05).
+const DefaultModel = "google/gemini-4-hydrogen"
 
-// EstimateUSDPerPage is the measured OCR cost per page with DefaultModel
-// (ADR-0002), used only for dry-run estimates.
-const EstimateUSDPerPage = 0.0097
+// Effort is the reasoning effort every OCR call asks for. The model cannot
+// read without reasoning, and at the provider's default a page costs three
+// times as much for the same text (ADR-0002, round 3).
+const Effort = "low"
+
+// EstimateUSDPerPage is the measured OCR cost per page with DefaultModel at
+// Effort (ADR-0002, round 3), used only for dry-run estimates.
+const EstimateUSDPerPage = 0.015
 
 // LongSide is the page image size sent to OCR, as in the bake-off.
 const LongSide = 2000
@@ -402,7 +407,7 @@ func (s *Stage) one(ctx context.Context, o Options, p catalog.Pending, rep *Repo
 				pg.Method, pg.Engine, pg.Text = "text-layer", "pdftotext", t.text
 			} else {
 				reply, err := s.OCR.Chat(ctx, router.ChatRequest{
-					Account: o.Account, Model: o.Model, Text: Prompt,
+					Account: o.Account, Model: o.Model, Text: Prompt, Effort: Effort,
 					ImagesB64: []string{base64.StdEncoding.EncodeToString(t.image)}, ImageMIME: "image/jpeg",
 				})
 				if err == nil && strings.TrimSpace(reply.Text) == "" {

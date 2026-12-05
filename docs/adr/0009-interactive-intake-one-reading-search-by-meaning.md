@@ -57,8 +57,9 @@ chat, an un-file button and a readiness flag are neither added to MCP nor kept i
 «ИИшечка»: the owner doubts they would be used. A wrong reading is remade in the web
 («Сделать заново»), a wrong document is deleted there (ADR-0008).
 
-**6. Reading is one model, without the second reading.** Pages are read by
-`google/gemini-4-argon` only. The tesseract check leaves the pipeline, the catalog flags
+**6. Reading is one model, without the second reading.** Pages are read by one vision
+model only (`google/gemini-4-argon` when this was written; `google/gemini-4-hydrogen` at
+low reasoning effort since the bench of point 7, ADR-0002 round 3). The tesseract check leaves the pipeline, the catalog flags
 and «Входящие»; it stays in `tools/ocrbench` as an instrument for comparing models.
 
 **7. A bench before changing the model.** The cheaper new models (neon, hydrogen) are

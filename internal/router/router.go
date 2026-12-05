@@ -20,6 +20,11 @@ type ChatRequest struct {
 	Text      string   // the prompt
 	ImagesB64 []string // optional page images
 	ImageMIME string
+	// Effort is the provider's reasoning effort ("low", ...). The newer
+	// Gemini 4 models think before they answer and bill it as output: with
+	// the provider's default a page costs several times its text (ADR-0002,
+	// round 3). Empty leaves the default.
+	Effort string
 }
 
 // ChatReply is the useful part of a `chat` result.
@@ -77,12 +82,16 @@ func (c *Client) Close() error { return c.session.Close() }
 
 // Chat calls the router's `chat` tool.
 func (c *Client) Chat(ctx context.Context, r ChatRequest) (ChatReply, error) {
+	params := map[string]any{"temperature": 0}
+	if r.Effort != "" {
+		params["reasoning"] = map[string]any{"effort": r.Effort}
+	}
 	args := map[string]any{
 		"external_user_id": "librarian:" + r.Account,
 		"app_name":         "librarian",
 		"model_id":         r.Model,
 		"text":             r.Text,
-		"params":           map[string]any{"temperature": 0},
+		"params":           params,
 	}
 	if c.appURL != "" {
 		args["app_url"] = c.appURL

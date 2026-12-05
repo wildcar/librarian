@@ -34,4 +34,18 @@ func TestChatSendsApp(t *testing.T) {
 	if got["app_url"] != "https://lib.example.org" || got["app_name"] != "librarian" || got["external_user_id"] != "librarian:acc" {
 		t.Errorf("arguments: %v", got)
 	}
+	if p, _ := got["params"].(map[string]any); p["reasoning"] != nil {
+		t.Errorf("a call without Effort sent reasoning: %v", p)
+	}
+
+	// The reasoning effort reaches the provider through params: without it the
+	// newer models bill several times the text of a page.
+	if _, err := c.Chat(ctx, ChatRequest{Account: "acc", Model: "m", Text: "hi", Effort: "low"}); err != nil {
+		t.Fatal(err)
+	}
+	p, _ := got["params"].(map[string]any)
+	r, _ := p["reasoning"].(map[string]any)
+	if r["effort"] != "low" || p["temperature"] != float64(0) {
+		t.Errorf("params: %v", p)
+	}
 }

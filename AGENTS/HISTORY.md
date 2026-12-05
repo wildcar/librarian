@@ -4,6 +4,12 @@ Newest first. Each entry ≤5 lines using the format defined in `AGENTS.md`.
 
 ---
 
+## 2026-12-05 · OCR switched to Gemini 4 Hydrogen at low reasoning effort
+- What: `extract.DefaultModel` is `google/gemini-4-hydrogen`, every OCR call sends `params.reasoning.effort = "low"` (`router.ChatRequest.Effort`), dry-run estimate $0.015 a page; stored Argon pages are kept; splitting still uses Argon.
+- Why: owner's decision after round 3: a fifth cheaper than Argon at the same reading of print; without the effort the model costs three times as much.
+- Files: internal/router/{router,app_test}.go, internal/extract/{extract,extract_test}.go, AGENTS/{SPEC,STATE,MEMORY}.md, docs/adr/000{2,9}-*.md
+- Next: check the service's router token on the first new scan; remove the second reading.
+
 ## 2026-12-05 · OCR round 3: the newer Gemini 4 models are not cheaper
 - What: Carbon, Hydrogen, Neon against Argon on the 14 reference pages, at default, low and minimal reasoning effort (`run_router.py --effort`); results in ADR-0002; router project `librarian-dev` set up by invitation. About $5.1 of model spend.
 - Why: ADR-0009 asked for cheaper reading. Default reasoning makes the new models 2.5–7× dearer; at low effort Hydrogen saves a fifth, the rest nothing; handwriting varies between runs of one model.
@@ -184,10 +190,3 @@ Newest first. Each entry ≤5 lines using the format defined in `AGENTS.md`.
 - Files: internal/catalog/persons.go, internal/mcpserver/server.go, internal/mcpserver/server_test.go, AGENTS/SPEC.md, AGENTS/MEMORY.md
 - Fixes-on-the-fly: get_document `checks` echoed the leak check's hit (a caught name); reasons now name the kind only.
 - Next: document date as creation date with no undated dated documents (replace DateFromSummary); open characteristics and tags.
-
-## 2026-10-21 · Service deployed at lib.wildcar.ru
-- What: systemd unit, Apache HTTPS proxy with Let's Encrypt and a reload hook, account token; copies in deploy/.
-- Why: assistants connect from anywhere (STATE Next).
-- Files: deploy/*, AGENTS/ENV.md, AGENTS/STATE.md
-- Fixes-on-the-fly: ProxyPreserveHost Off — the MCP SDK refused the public Host header.
-- Next: connect a real assistant; surname+year person matching; one-shot pipeline command.
