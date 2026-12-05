@@ -9,8 +9,12 @@ import (
 	"os"
 	"path"
 	"strconv"
+	"strings"
 	"time"
 	"unicode/utf8"
+
+	"github.com/wildcar/librarian/internal/catalog"
+	"github.com/wildcar/librarian/internal/cut"
 )
 
 // shownTypes are the originals a browser shows itself and that cannot run
@@ -36,6 +40,11 @@ func (s *Server) original(w http.ResponseWriter, r *http.Request, v viewer) {
 	files, err := v.Cat.SourceFiles(ctx, d.SHA256)
 	if err != nil {
 		s.fail(w, err)
+		return
+	}
+	// Without ?n= the document itself is asked for: one of several in a PDF
+	// has a PDF of its own (ADR-0008).
+	if r.URL.Query().Get("n") == "" && s.piece(w, r, v, d, files) {
 		return
 	}
 	// ?n= asks for one of the files the original was found as.
@@ -77,6 +86,65 @@ func (s *Server) original(w http.ResponseWriter, r *http.Request, v viewer) {
 	w.WriteHeader(http.StatusNotFound)
 	s.render(w, "message", map[string]any{"V": v, "Title": "Файл недоступен",
 		"Text": "Файла, из которого получен документ, больше нет на месте, или он изменился с тех пор."})
+}
+
+// piece serves the PDF cut out for a document of a multi-document PDF,
+// cutting it when it is not there yet. It reports whether it answered; on
+// any trouble the caller serves the original instead.
+func (s *Server) piece(w http.ResponseWriter, r *http.Request, v viewer, d catalog.Document, files []catalog.SourceFile) bool {
+	ctx := r.Context()
+	if is, err := v.Cat.IsCut(ctx, d); err != nil || !is {
+		return false
+	}
+	out := cut.Path(v.Acc.Root(), d)
+	fh, err := os.Open(out)
+	if err != nil {
+		for _, f := range files {
+			src, err := openOriginal(f.File, d.SHA256)
+			if err != nil {
+				continue
+			}
+			src.Close()
+			if _, err := cut.Ensure(ctx, s.cfg.Poppler, v.Acc.Root(), d, f.File); err != nil {
+				s.log.Printf("cut %s: %v", d.ID, err)
+				return false
+			}
+			break
+		}
+		if fh, err = os.Open(out); err != nil {
+			return false
+		}
+	}
+	defer fh.Close()
+	date, partial, title, err := v.Cat.DocName(ctx, d.ID)
+	if err != nil {
+		return false
+	}
+	w.Header().Set("Content-Type", "application/pdf")
+	w.Header().Set("Content-Disposition", mime.FormatMediaType("inline", map[string]string{"filename": FileName(date, partial, title, d.ID, ".pdf")}))
+	w.Header().Set("Cache-Control", "private, no-cache")
+	http.ServeContent(w, r, "", time.Time{}, fh)
+	return true
+}
+
+// FileName is the standard name of a document's file (docs/filing.md):
+// «YYYY-MM-DD Title.ext», the date full, partial or absent, without the
+// characters Windows forbids. A document without a title is named by its id.
+func FileName(date, partial, title, id, ext string) string {
+	if date == "" && !strings.HasPrefix(partial, "-") {
+		date = partial // YYYY-MM or YYYY; a date without a year does not sort
+	}
+	title = strings.Map(func(r rune) rune {
+		if strings.ContainsRune(`<>:"/\|?*`, r) || r < ' ' {
+			return -1
+		}
+		return r
+	}, title)
+	title = strings.TrimRight(strings.TrimSpace(title), ". ")
+	if title == "" {
+		title = "документ " + id
+	}
+	return strings.TrimSpace(date+" "+title) + ext
 }
 
 // openOriginal opens a file when its content hashes to sha, positioned at

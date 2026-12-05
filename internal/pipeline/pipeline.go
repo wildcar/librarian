@@ -15,6 +15,7 @@ import (
 
 	"github.com/wildcar/librarian/internal/account"
 	"github.com/wildcar/librarian/internal/catalog"
+	"github.com/wildcar/librarian/internal/cut"
 	"github.com/wildcar/librarian/internal/dating"
 	"github.com/wildcar/librarian/internal/describe"
 	"github.com/wildcar/librarian/internal/extract"
@@ -143,6 +144,17 @@ func Run(ctx context.Context, a *account.Account, c *catalog.Catalog, t Tools, p
 		rep.CostUSD += rep.Split.CostUSD
 	}
 	note("разбивка", err, nil)
+	if ctx.Err() != nil {
+		return rep, ctx.Err()
+	}
+
+	// Pieces of multi-document PDFs (ADR-0008); no model, no cost.
+	progress("cut")
+	if cr, cerr := cut.Run(ctx, c, t.Poppler, a.Root()); cr != nil {
+		note("нарезка", cerr, cr.Errors)
+	} else {
+		note("нарезка", cerr, nil)
+	}
 	if ctx.Err() != nil {
 		return rep, ctx.Err()
 	}

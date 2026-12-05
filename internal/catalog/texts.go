@@ -141,6 +141,18 @@ func (c *Catalog) GetDocument(ctx context.Context, id string) (Document, Texts, 
 	return d, t, nil
 }
 
+// DocName returns what a document's file name is made of (docs/filing.md):
+// its date, full or partial, and its title; any of them may be empty.
+func (c *Catalog) DocName(ctx context.Context, id string) (date, partial, title string, err error) {
+	var d, p, t sql.NullString
+	err = c.db.QueryRowContext(ctx,
+		"SELECT doc_date, doc_date_partial, title FROM texts WHERE doc_id = ?", id).Scan(&d, &p, &t)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return "", "", "", fmt.Errorf("doc name %s: %w", id, err)
+	}
+	return d.String, p.String, t.String, nil
+}
+
 // TextsSummary counts documents per text-layer status and lists flagged ones.
 func (c *Catalog) TextsSummary(ctx context.Context) (map[string]int, float64, []string, error) {
 	by := map[string]int{}

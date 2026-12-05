@@ -16,6 +16,7 @@ import (
 	"github.com/wildcar/librarian/internal/account"
 	"github.com/wildcar/librarian/internal/catalog"
 	"github.com/wildcar/librarian/internal/index"
+	"github.com/wildcar/librarian/internal/web"
 )
 
 // scanned adds a two-page PDF original from a real file, cut into two
@@ -342,4 +343,17 @@ func mustSHA(t *testing.T, c *catalog.Catalog, doc string) string {
 		t.Fatal(err)
 	}
 	return d.SHA256
+}
+
+func TestFileName(t *testing.T) {
+	for _, c := range []struct{ date, partial, title, want string }{
+		{"2026-07-14", "", "Прием кардиолога", "2026-07-14 Прием кардиолога.pdf"},
+		{"", "2026-07", `Договор: "аренда" / 2.`, "2026-07 Договор аренда  2.pdf"},
+		{"", "--07-14", "Справка", "Справка.pdf"},
+		{"", "", "", "документ abc-1.pdf"},
+	} {
+		if got := web.FileName(c.date, c.partial, c.title, "abc-1", ".pdf"); got != c.want {
+			t.Errorf("FileName(%q, %q, %q) = %q, want %q", c.date, c.partial, c.title, got, c.want)
+		}
+	}
 }

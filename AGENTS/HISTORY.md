@@ -4,6 +4,12 @@ Newest first. Each entry ≤5 lines using the format defined in `AGENTS.md`.
 
 ---
 
+## 2026-12-05 · Each document of a multi-document PDF gets a PDF of its own
+- What: `internal/cut` and `pages.Poppler.Cut` (pdfseparate, pdfunite); pipeline stage `cut` after `split`; `/doc/<id>/file` serves the piece under `YYYY-MM-DD Title.pdf`, cutting on demand; «Открыть документ» on the document page.
+- Why: ADR-0008 point 3. Checked on a real 6-page scan: pages 2-3 make a 312 KB piece out of 1.47 MB.
+- Files: internal/cut/*, internal/pages/poppler.go, internal/catalog/{documents,texts}.go, internal/pipeline/pipeline.go, internal/web/{original,web,upload}.go, templates/doc.html, AGENTS/SPEC.md
+- Next: delete a document in the web.
+
 ## 2026-12-05 · Folder files are copied into the store
 - What: `intake.Keep` copies each folder file to `files/<sha[:2]>/<sha><ext>` and records it as a source with `kept = 1` (migration 24 marks the old uploads); the copy is read first; a folder taken earlier is copied on its next intake.
 - Why: ADR-0008 point 1: the library keeps every original, a folder may move or vanish.

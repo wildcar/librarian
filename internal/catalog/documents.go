@@ -121,6 +121,41 @@ func (c *Catalog) ConfirmSplit(ctx context.Context, docID string, at time.Time) 
 	return nil
 }
 
+// CutDocuments lists the documents that get a PDF of their own (ADR-0008):
+// those of PDF originals that hold more than one document.
+func (c *Catalog) CutDocuments(ctx context.Context) ([]Document, error) {
+	rows, err := c.db.QueryContext(ctx, `
+		SELECT d.id, d.sha256, d.first_page, d.last_page FROM documents d
+		JOIN originals o ON o.sha256 = d.sha256 AND o.mime = 'application/pdf'
+		WHERE (SELECT COUNT(*) FROM documents x WHERE x.sha256 = d.sha256) > 1
+		ORDER BY d.sha256, d.first_page`)
+	if err != nil {
+		return nil, fmt.Errorf("cut documents: %w", err)
+	}
+	defer rows.Close()
+	var out []Document
+	for rows.Next() {
+		var d Document
+		if err := rows.Scan(&d.ID, &d.SHA256, &d.FirstPage, &d.LastPage); err != nil {
+			return nil, fmt.Errorf("cut documents: %w", err)
+		}
+		out = append(out, d)
+	}
+	return out, rows.Err()
+}
+
+// IsCut says whether a document is one of several in a PDF original, that
+// is, whether its file is a piece and not the original.
+func (c *Catalog) IsCut(ctx context.Context, d Document) (bool, error) {
+	var n int
+	err := c.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM documents d
+		JOIN originals o ON o.sha256 = d.sha256 AND o.mime = 'application/pdf' WHERE d.sha256 = ?`, d.SHA256).Scan(&n)
+	if err != nil {
+		return false, fmt.Errorf("is cut %s: %w", d.ID, err)
+	}
+	return n > 1, nil
+}
+
 // DocumentRow is a document with its source and first line, for listings.
 type DocumentRow struct {
 	Document

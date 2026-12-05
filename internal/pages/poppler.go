@@ -15,7 +15,8 @@ import (
 	"unicode"
 )
 
-// Poppler runs the poppler command-line tools (pdftotext, pdftoppm). They are
+// Poppler runs the poppler command-line tools (pdftotext, pdftoppm, and
+// pdfseparate, pdfunite for cutting). They are
 // an external dependency (ADR-0001): poppler-utils on Linux, the poppler
 // package on Windows.
 type Poppler struct {
@@ -94,6 +95,56 @@ func (p Poppler) Render(ctx context.Context, pdf, dir string, longSide int) ([]s
 	}
 	return p.render(ctx, bin, pdf, dir, "jpg",
 		"-gray", "-jpeg", "-jpegopt", "quality=88", "-scale-to", fmt.Sprint(longSide))
+}
+
+// Cut writes pages first..last of a PDF as a PDF of their own (pdfseparate,
+// then pdfunite for more than one page). The pages are copied as they are,
+// nothing is rendered again. out appears only when it is complete.
+func (p Poppler) Cut(ctx context.Context, pdf, out string, first, last int) error {
+	if first < 1 || last < first {
+		return fmt.Errorf("cut %s: bad page range %d-%d", pdf, first, last)
+	}
+	sep, err := p.bin("pdfseparate")
+	if err != nil {
+		return err
+	}
+	tmp, err := os.MkdirTemp(filepath.Dir(out), ".cut-*")
+	if err != nil {
+		return err
+	}
+	defer os.RemoveAll(tmp)
+	run := func(bin string, args ...string) error {
+		var stderr bytes.Buffer
+		cmd := exec.CommandContext(ctx, bin, args...)
+		cmd.Stderr = &stderr
+		if err := cmd.Run(); err != nil {
+			return fmt.Errorf("%s %s: %w: %s", filepath.Base(bin), pdf, err, strings.TrimSpace(stderr.String()))
+		}
+		return nil
+	}
+	if err := run(sep, "-f", fmt.Sprint(first), "-l", fmt.Sprint(last), pdf, filepath.Join(tmp, "p-%06d.pdf")); err != nil {
+		return err
+	}
+	parts, err := filepath.Glob(filepath.Join(tmp, "p-*.pdf"))
+	if err != nil {
+		return err
+	}
+	sort.Strings(parts)
+	if len(parts) != last-first+1 {
+		return fmt.Errorf("cut %s: got %d pages of %d-%d", pdf, len(parts), first, last)
+	}
+	whole := parts[0]
+	if len(parts) > 1 {
+		unite, err := p.bin("pdfunite")
+		if err != nil {
+			return err
+		}
+		whole = filepath.Join(tmp, "whole.pdf")
+		if err := run(unite, append(parts, whole)...); err != nil {
+			return err
+		}
+	}
+	return os.Rename(whole, out)
 }
 
 func (p Poppler) render(ctx context.Context, bin, pdf, dir, ext string, opts ...string) ([]string, error) {

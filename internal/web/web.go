@@ -24,6 +24,7 @@ import (
 	"github.com/wildcar/librarian/internal/account"
 	"github.com/wildcar/librarian/internal/catalog"
 	"github.com/wildcar/librarian/internal/mail"
+	"github.com/wildcar/librarian/internal/pages"
 	"github.com/wildcar/librarian/internal/pipeline"
 	"github.com/wildcar/librarian/internal/users"
 )
@@ -44,6 +45,8 @@ type Config struct {
 	Catalog  func(*account.Account) (*catalog.Catalog, error)
 	// HasStaticToken says whether the account has a token made by the CLI.
 	HasStaticToken func(*account.Account) bool
+	// Poppler cuts a document out of a multi-document PDF on demand.
+	Poppler pages.Poppler
 	// Worker processes uploads in the background; nil shows no processing.
 	Worker *pipeline.Worker
 	Now    func() time.Time
@@ -477,6 +480,7 @@ type docPage struct {
 	Summary, Essential                   string
 	Verbatim                             []catalog.Page
 	Files                                []catalog.SourceFile
+	Cut                                  bool // one of several documents of a PDF: it has a PDF of its own
 	Pages                                int
 	FirstPage                            int      // in the original, when it is not the first
 	FileLinks                            []string // per file: the original, a PDF at the document's page
@@ -584,6 +588,10 @@ func (s *Server) showDocument(w http.ResponseWriter, r *http.Request, v viewer, 
 	anchor := fileAnchor(ctype, d.FirstPage)
 	if anchor != "" {
 		p.FirstPage = d.FirstPage
+	}
+	if p.Cut, err = v.Cat.IsCut(ctx, d); err != nil {
+		s.fail(w, err)
+		return
 	}
 	for i := range p.Files {
 		p.FileLinks = append(p.FileLinks, fmt.Sprintf("/doc/%s/file?n=%d%s", id, i, anchor))

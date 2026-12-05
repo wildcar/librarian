@@ -473,7 +473,8 @@ func serve(ctx context.Context, home, addr string, out io.Writer) error {
 		fmt.Fprintf(out, "Фоновая обработка: без разрешения до $%.2f за запуск\n", limit)
 	}
 	w, err := web.New(web.Config{Registry: reg, Mail: sender, Public: public, Catalog: s.Catalog, Log: out,
-		HasStaticToken: (*account.Account).HasToken, Worker: worker})
+		HasStaticToken: (*account.Account).HasToken, Worker: worker,
+		Poppler: pages.Poppler{Dir: os.Getenv("LIBRARIAN_POPPLER_DIR")}})
 	if err != nil {
 		return err
 	}

@@ -180,6 +180,7 @@ internal/catalog/   per-account SQLite catalog: originals, sources, intake runs
 internal/intake/    folder intake: walk, skip non-documents, sha256, MIME, unchanged detection
 internal/pages/     poppler (pdftotext, pdftoppm), image preparation for OCR
 internal/router/    MCP client for model-router-mcp (the only way to reach models)
+internal/cut/       a PDF of its own for each document of a multi-document PDF (ADR-0008)
 internal/extract/   verbatim page text: PDF text layer or OCR through the router, one reading (ADR-0009)
 internal/split/     cutting originals into documents: model call + calibrated rules
 internal/layers/    essential text and de-identified summary per document, with checks
