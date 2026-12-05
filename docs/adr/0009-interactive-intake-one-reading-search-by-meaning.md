@@ -1,6 +1,6 @@
 # ADR-0009: Interactive intake for assistants, one reading, search by meaning
 
-**Status:** Accepted (2026-12-05); built the same day: points 1 to 4 (interactive `add_document`, see "As built"), point 6 (one reading), the model bench of point 7 on scans, and the search option of point 10, search by meaning (8); the embedding service of point 9 is used where it is, inside the worker of «ИИшечка», and is not a service of its own yet; «ИИшечка» is switched (`../agentish` ADR-0007), live in production since 2026-12-05
+**Status:** Accepted (2026-12-05); built the same day: points 1 to 4 (interactive `add_document`, see "As built"), point 6 (one reading), the model bench of point 7 on scans, and the search option of point 10, search by meaning (8), the embedding service as a unit of its own (9, `agentish-embed`, in force after the next update of «ИИшечка»); «ИИшечка» is switched (`../agentish` ADR-0007), live in production since 2026-12-05
 **Date:** 2026-12-05
 **Deciders:** wildcar
 **Scope:** MCP `add_document`, the worker queue, extraction (ADR-0002), search, a shared embedding service on `homesrv`; the document subsystem of the neighbouring repository `agentish` («ИИшечка»)
@@ -140,9 +140,12 @@ Choices made while building point 8, the same day; not reviewed by the owner eit
   a whole question (`any_word`), words first for exact words.
 - Vectors are made by the last stage of a run and by every pass of the worker for an idle
   account; the service being down is not an error of a run.
-- Point 9 is half done: the librarian calls the service at `LIBRARIAN_EMBED_URL`, which is
-  still the worker of «ИИшечка» on `127.0.0.1:8091`. When that worker restarts, search goes
-  by words for the seconds it takes to load the model.
+- Point 9: the service is a process and a systemd unit of its own, `agentish-embed`, on the
+  same `127.0.0.1:8091`. Its code stays in the repository of «ИИшечка» (`../agentish/embed/`,
+  commit `3bbbfa0`) and is installed by its deploy: the model runs on Node there, and a
+  third repository for eighty lines was not worth it. The librarian calls it at
+  `LIBRARIAN_EMBED_URL`. The request and the answer are a contract between the two
+  repositories.
 
 ## Open questions
 

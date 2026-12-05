@@ -4,6 +4,12 @@ Newest first. Each entry ≤5 lines using the format defined in `AGENTS.md`.
 
 ---
 
+## 2026-12-05 · The embedding service is a unit of its own (in the repository of «ИИшечка»)
+- What: `../agentish` commit `3bbbfa0`: the model runs in `embed/` as the unit `agentish-embed` on the same port; its worker asks it over HTTP; its deploy installs the unit and stops the worker first.
+- Why: owner, 2026-12-05: «Да, вынести» (ADR-0009 point 9); a worker restart no longer takes search by meaning away from the librarian.
+- Files: AGENTS/{SPEC,STATE,MEMORY}.md, docs/adr/0009-*.md, deploy/README.md (this repository); the code is in `../agentish`
+- Next: the owner updates «ИИшечка» with its button; then tuning the fences on real questions.
+
 ## 2026-12-05 · Search by meaning
 - What: `internal/embed` (client of the local embedding service, pieces, `Sync`), `doc_vectors` (migration 26), a last pipeline stage `embed` and a catch-up in every worker pass; `search_documents` merges words and meaning by reciprocal rank (`catalog.searchBoth`); `LIBRARIAN_EMBED_URL`.
 - Why: owner, 2026-12-05: «давай сделаем поиск по смыслу» (ADR-0009 point 8); «ИИшечка» lost it when its documents moved here.
@@ -181,9 +187,3 @@ Newest first. Each entry ≤5 lines using the format defined in `AGENTS.md`.
 - Why: owner's notes (ChatGPT answers as .md) were left out of search; uploaded files were known only by hash.
 - Files: internal/pages/text.go, internal/extract/extract.go, internal/catalog/{catalog,pages,batches}.go, internal/intake/store.go, internal/web/templates/{doc,batches}.html
 - Next: DOCX/XLSX; archives.
-
-## 2026-10-22 · Second reading at a fixed size; clearer batch progress
-- What: the tesseract check renders the long side at 3508 px instead of 300 dpi; «Пачки» shows a percent over reading, splitting and search, «готово / в работе / в очереди», and the kinds of files not read.
-- Why: scans whose PDF page claims ~60×85 cm became 70-MP images, ten minutes per page, and the run looked hung; a ✓ beside an empty bar confused the owner.
-- Files: internal/pages/poppler.go, internal/extract/extract.go, internal/catalog/batches.go, internal/web/templates/batches.html
-- Next: read plain text and Markdown files; keep the uploaded file's name.

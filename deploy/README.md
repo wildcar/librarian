@@ -36,5 +36,5 @@ are set; `LIBRARIAN_AUTO_LIMIT_USD` (default 1) is the OCR estimate it may spend
 Uploaded files live in `/var/lib/librarian/accounts/<id>/files/`.
 
 Search by meaning: `LIBRARIAN_EMBED_URL=http://127.0.0.1:8091` in the env file points at the local embedding
-service (now the worker of «ИИшечка», `agentish-worker`). Without the line, or while the service is down, search
+service (unit `agentish-embed`, installed by the deploy of «ИИшечка»; `journalctl -u agentish-embed`). Without the line, or while the service is down, search
 goes by words; missing vectors are made on the next worker pass (hourly, or after an upload).
