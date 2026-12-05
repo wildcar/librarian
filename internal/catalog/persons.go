@@ -233,6 +233,11 @@ type SearchQuery struct {
 	Missing []string
 	Offset  int
 	Limit   int // 1..50, 20 by default
+	// Vector is Text as a vector of the model VectorModel. With it, documents
+	// close in meaning join those found by words (ADR-0009); without it the
+	// search is by words only.
+	Vector      []float32
+	VectorModel string
 }
 
 // Characteristics of their own; every other name is a characteristic key.
@@ -256,32 +261,58 @@ type Hit struct {
 	Review  []string // what the owner still has to check; empty when nothing
 }
 
+// The tables a search reads and its orders: the newest document first, or the
+// best match by words (bm25, the summary weighted over the essential text).
+const (
+	docsFrom = "documents d JOIN texts t ON t.doc_id = d.id"
+	byDate   = "COALESCE(t.doc_date, '') DESC, d.id"
+	byWords  = "bm25(docs_fts, 0.0, 2.0, 1.0), " + byDate
+)
+
 // Search finds documents and counts all that match, so a caller can page
 // through every one of them. It never returns source paths or the essential text.
 func (c *Catalog) Search(ctx context.Context, q SearchQuery) ([]Hit, int, error) {
+	where, args := q.filters()
+	m := ftsQuery(q.Text, q.AnyWord)
+	asked := strings.TrimSpace(q.Text) != ""
+	limit := q.Limit
+	if limit <= 0 {
+		limit = 20
+	}
+	limit = min(limit, 50)
+	offset := max(q.Offset, 0)
+	if asked && len(q.Vector) > 0 {
+		return c.searchBoth(ctx, q, m, where, args, limit, offset)
+	}
+	if q.AnyWord && m == "" && asked {
+		return nil, 0, nil // a question of common words only finds nothing, not everything
+	}
+	from, order := docsFrom, byDate
+	if m != "" {
+		from += " JOIN docs_fts ON docs_fts.doc_id = d.id"
+		where = append(where, "docs_fts MATCH ?")
+		args = append(args, m)
+		order = byWords
+	}
+	cond := " FROM " + from + " WHERE " + strings.Join(where, " AND ")
+	var total int
+	if err := c.db.QueryRowContext(ctx, "SELECT COUNT(*)"+cond, args...).Scan(&total); err != nil {
+		return nil, 0, fmt.Errorf("search: %w", err)
+	}
+	out, err := c.hits(ctx, cond+" ORDER BY "+order+fmt.Sprintf(" LIMIT %d OFFSET %d", limit, offset), args)
+	return out, total, err
+}
+
+// filters are the query's conditions other than its words: only readable
+// documents, then the person, the dates, the characteristics and the batch.
+func (q SearchQuery) filters() (where []string, args []any) {
 	missing := map[string]bool{}
 	for _, m := range q.Missing {
 		if k := AttrKey(m); k != "" {
 			missing[k] = true
 		}
 	}
-	where := []string{"t.status IN ('done', 'flagged')"}
-	args := []any{}
-	from := "documents d JOIN texts t ON t.doc_id = d.id"
-	order := "COALESCE(t.doc_date, '') DESC, d.id"
-	m := ftsQuery(q.Text, q.AnyWord)
-	if q.AnyWord && m == "" && strings.TrimSpace(q.Text) != "" {
-		return nil, 0, nil // a question of common words only finds nothing, not everything
-	}
-	if m != "" {
-		// With words, the best match comes first (bm25, summary weighted over
-		// the essential text); without them, the newest document.
-		from += " JOIN docs_fts ON docs_fts.doc_id = d.id"
-		where = append(where, "docs_fts MATCH ?")
-		args = append(args, m)
-		order = "bm25(docs_fts, 0.0, 2.0, 1.0), " + order
-	}
-
+	where = []string{"t.status IN ('done', 'flagged')"}
 	const noPerson = "NOT EXISTS (SELECT 1 FROM doc_persons dp WHERE dp.doc_id = d.id)"
 	switch {
 	case q.Person != "" && missing[MissingPerson]:
@@ -344,52 +375,48 @@ func (c *Catalog) Search(ctx context.Context, q SearchQuery) ([]Hit, int, error)
 		args = append(args, q.Batch)
 	}
 
-	cond := " FROM " + from + " WHERE " + strings.Join(where, " AND ")
-	var total int
-	if err := c.db.QueryRowContext(ctx, "SELECT COUNT(*)"+cond, args...).Scan(&total); err != nil {
-		return nil, 0, fmt.Errorf("search: %w", err)
-	}
-	limit := q.Limit
-	if limit <= 0 {
-		limit = 20
-	}
-	limit = min(limit, 50)
+	return where, args
+}
+
+// hits reads the documents a query ("FROM ... WHERE ...", with its order and
+// page) selects, each with its persons, characteristics, batches and checks.
+func (c *Catalog) hits(ctx context.Context, tail string, args []any) ([]Hit, error) {
 	rows, err := c.db.QueryContext(ctx, `
-		SELECT d.id, COALESCE(t.doc_date, ''), COALESCE(t.doc_date_partial, ''), d.last_page - d.first_page + 1, COALESCE(t.summary, ''), COALESCE(t.title, '')`+cond+`
-		ORDER BY `+order+fmt.Sprintf(" LIMIT %d OFFSET %d", limit, max(q.Offset, 0)), args...)
+		SELECT d.id, COALESCE(t.doc_date, ''), COALESCE(t.doc_date_partial, ''), d.last_page - d.first_page + 1, COALESCE(t.summary, ''), COALESCE(t.title, '')`+tail, args...)
 	if err != nil {
-		return nil, 0, fmt.Errorf("search: %w", err)
+		return nil, fmt.Errorf("search: %w", err)
 	}
 	defer rows.Close()
 	var out []Hit
 	for rows.Next() {
 		var h Hit
 		if err := rows.Scan(&h.DocID, &h.Date, &h.Partial, &h.Pages, &h.Summary, &h.Title); err != nil {
-			return nil, 0, fmt.Errorf("search: %w", err)
+			return nil, fmt.Errorf("search: %w", err)
 		}
 		out = append(out, h)
 	}
 	if err := rows.Err(); err != nil {
-		return nil, 0, err
+		return nil, err
 	}
+	rows.Close() // one connection: the lookups below need it
 	for i := range out {
 		if out[i].Persons, err = c.DocPersons(ctx, out[i].DocID); err != nil {
-			return nil, 0, err
+			return nil, err
 		}
 		if out[i].Attrs, err = c.DocAttrs(ctx, out[i].DocID); err != nil {
-			return nil, 0, err
+			return nil, err
 		}
 		if out[i].Guessed, err = c.DocGuesses(ctx, out[i].DocID); err != nil {
-			return nil, 0, err
+			return nil, err
 		}
 		if out[i].Batches, err = c.DocBatches(ctx, out[i].DocID); err != nil {
-			return nil, 0, err
+			return nil, err
 		}
 		if out[i].Review, err = c.DocReview(ctx, out[i].DocID); err != nil {
-			return nil, 0, err
+			return nil, err
 		}
 	}
-	return out, total, nil
+	return out, nil
 }
 
 // DocReview says what the owner still has to check in a document: a split

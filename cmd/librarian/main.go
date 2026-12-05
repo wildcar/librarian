@@ -33,7 +33,8 @@
 //
 // The data root is --home or LIBRARIAN_HOME; every account lives in its own
 // directory under it. extract reads ROUTER_URL and ROUTER_TOKEN for the
-// model router, and LIBRARIAN_POPPLER_DIR when poppler is not on PATH.
+// model router, LIBRARIAN_POPPLER_DIR when poppler is not on PATH, and
+// LIBRARIAN_EMBED_URL for search by meaning.
 package main
 
 import (
@@ -52,6 +53,7 @@ import (
 	"github.com/wildcar/librarian/internal/account"
 	"github.com/wildcar/librarian/internal/catalog"
 	"github.com/wildcar/librarian/internal/dating"
+	"github.com/wildcar/librarian/internal/embed"
 	"github.com/wildcar/librarian/internal/extract"
 	"github.com/wildcar/librarian/internal/index"
 	"github.com/wildcar/librarian/internal/layers"
@@ -437,6 +439,12 @@ func run(ctx context.Context, args []string, out io.Writer) error {
 func serve(ctx context.Context, home, addr string, out io.Writer) error {
 	s := mcpserver.New(home)
 	defer s.Close()
+	if e := embedder(); e != nil {
+		s.SetEmbedder(e)
+		fmt.Fprintf(out, "Поиск по смыслу: сервис векторов %s\n", os.Getenv("LIBRARIAN_EMBED_URL"))
+	} else {
+		fmt.Fprintln(out, "LIBRARIAN_EMBED_URL не задан: поиск только по словам")
+	}
 	reg, err := users.Open(home)
 	if err != nil {
 		return err
@@ -948,7 +956,7 @@ func accountAdmin(ctx context.Context, home, cmd string, rest []string, out io.W
 // pipelineTools are the stages' tools from the environment: poppler and the
 // model router.
 func pipelineTools(workers int) (pipeline.Tools, error) {
-	t := pipeline.Tools{Poppler: pages.Poppler{Dir: os.Getenv("LIBRARIAN_POPPLER_DIR")}, Workers: workers}
+	t := pipeline.Tools{Poppler: pages.Poppler{Dir: os.Getenv("LIBRARIAN_POPPLER_DIR")}, Workers: workers, Embed: embedder()}
 	if err := t.Poppler.Check(); err != nil {
 		return t, err
 	}
@@ -964,6 +972,15 @@ func pipelineTools(workers int) (pipeline.Tools, error) {
 		return rc, func() { rc.Close() }, nil
 	}
 	return t, nil
+}
+
+// embedder is the local embedding service in LIBRARIAN_EMBED_URL (ADR-0009),
+// or nil when it is not set: search then goes by words only.
+func embedder() embed.Embedder {
+	if u := os.Getenv("LIBRARIAN_EMBED_URL"); u != "" {
+		return embed.New(u)
+	}
+	return nil
 }
 
 // stage builds the extraction stage from the environment.

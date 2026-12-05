@@ -1,6 +1,6 @@
 # ADR-0009: Interactive intake for assistants, one reading, search by meaning
 
-**Status:** Accepted (2026-12-05); built the same day: points 1 to 4 (interactive `add_document`, see "As built"), point 6 (one reading), the model bench of point 7 on scans, and the search option of point 10; search by meaning (8, 9) is not built; «ИИшечка» is switched (`../agentish` ADR-0007), live in production since 2026-12-05
+**Status:** Accepted (2026-12-05); built the same day: points 1 to 4 (interactive `add_document`, see "As built"), point 6 (one reading), the model bench of point 7 on scans, and the search option of point 10, search by meaning (8); the embedding service of point 9 is used where it is, inside the worker of «ИИшечка», and is not a service of its own yet; «ИИшечка» is switched (`../agentish` ADR-0007), live in production since 2026-12-05
 **Date:** 2026-12-05
 **Deciders:** wildcar
 **Scope:** MCP `add_document`, the worker queue, extraction (ADR-0002), search, a shared embedding service on `homesrv`; the document subsystem of the neighbouring repository `agentish` («ИИшечка»)
@@ -124,6 +124,25 @@ Choices made while building points 1 to 4; the owner has not reviewed them yet.
   queue to drain.
 - Photos are joined only inside one call; a JPEG goes into the PDF byte for byte, the page
   is turned by the EXIF orientation.
+
+Choices made while building point 8, the same day; not reviewed by the owner either.
+
+- A piece is up to 800 characters of the essential text headed by the summary (up to 400),
+  not 1500 of the text alone. The model reads about 500 tokens, and «ИИшечка» settled on
+  1200 characters for the same model. The summary as a piece of its own was tried and
+  dropped: a short general sentence came close to any short question («расскажи анекдот»
+  found an echocardiography protocol).
+- A document counts as found by meaning when its closest piece has a cosine of at least
+  0.83 and is within 0.03 of the best document; at most 10 are added. The numbers are for
+  `multilingual-e5-small` on six made-up papers and nineteen questions
+  (`internal/embed/live_test.go`), not on real ones.
+- Words and meaning are merged by reciprocal rank. On equal places meaning goes first for
+  a whole question (`any_word`), words first for exact words.
+- Vectors are made by the last stage of a run and by every pass of the worker for an idle
+  account; the service being down is not an error of a run.
+- Point 9 is half done: the librarian calls the service at `LIBRARIAN_EMBED_URL`, which is
+  still the worker of «ИИшечка» on `127.0.0.1:8091`. When that worker restarts, search goes
+  by words for the seconds it takes to load the model.
 
 ## Open questions
 

@@ -18,6 +18,7 @@ import (
 	"github.com/wildcar/librarian/internal/cut"
 	"github.com/wildcar/librarian/internal/dating"
 	"github.com/wildcar/librarian/internal/describe"
+	"github.com/wildcar/librarian/internal/embed"
 	"github.com/wildcar/librarian/internal/extract"
 	"github.com/wildcar/librarian/internal/index"
 	"github.com/wildcar/librarian/internal/layers"
@@ -38,6 +39,8 @@ type Tools struct {
 	// Skip names originals a run leaves alone: those being read for an
 	// assistant that waits (Worker.Read).
 	Skip func(sha string) bool
+	// Embed makes the vectors for search by meaning; nil turns it off.
+	Embed embed.Embedder
 }
 
 // Pending counts the work waiting in each stage.
@@ -93,6 +96,8 @@ type Report struct {
 	Date     *dating.Report
 	Describe *describe.Report
 	Index    *index.Report
+	Embedded int   // documents that got vectors
+	EmbedErr error // the embedding service did not answer; not a run error
 	CostUSD  float64
 	Errors   []string
 }
@@ -199,6 +204,14 @@ func Run(ctx context.Context, a *account.Account, c *catalog.Catalog, t Tools, p
 	progress("index")
 	rep.Index, err = index.Run(ctx, c, time.Now())
 	note("индекс", err, nil)
+
+	// Vectors for search by meaning (ADR-0009): a local model, no cost. A
+	// service that is down is not the run's error: search goes by words, and
+	// the next pass makes the vectors.
+	if t.Embed != nil && ctx.Err() == nil {
+		progress("embed")
+		rep.Embedded, rep.EmbedErr = embed.Sync(ctx, c, t.Embed)
+	}
 	return rep, nil
 }
 

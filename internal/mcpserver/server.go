@@ -19,6 +19,7 @@ import (
 
 	"github.com/wildcar/librarian/internal/account"
 	"github.com/wildcar/librarian/internal/catalog"
+	"github.com/wildcar/librarian/internal/embed"
 	"github.com/wildcar/librarian/internal/index"
 )
 
@@ -26,7 +27,8 @@ import (
 const Instructions = `Архив документов одного аккаунта: документы нескольких людей (list_persons).
 search_documents ищет по словам и фильтрует по человеку и датам; без слов перечисляет все документы,
 новые первыми. В документе должны быть все слова query; с any_word=true хватает любого из них, так
-можно передать вопрос пользователя целиком. total — сколько документов подходит всего; пока есть next_offset, повтори запрос
+можно передать вопрос пользователя целиком. К найденным по словам добавляются документы, близкие
+запросу по смыслу, даже если слов запроса в них нет. total — сколько документов подходит всего; пока есть next_offset, повтори запрос
 с offset=next_offset, чтобы просмотреть все. get_document отдаёт документ.
 У документа может не быть даты или человека: так бывает, документ от этого не хуже, по нему просто
 меньше известно. date — дата создания документа (когда его составили, выдали, подписали), а не
@@ -76,9 +78,15 @@ type Server struct {
 
 	web         http.Handler
 	intake      Intake
+	embed       embed.Embedder
 	oauth       OAuth
 	metadataURL string
 }
+
+// SetEmbedder turns on search by meaning (ADR-0009): a question is made a
+// vector and documents close to it join those found by words. Call it before
+// serving.
+func (s *Server) SetEmbedder(e embed.Embedder) { s.embed = e }
 
 // SetWeb gives every path but /health and /mcp to the web interface (ADR-0007).
 func (s *Server) SetWeb(h http.Handler) { s.web = h }
@@ -197,11 +205,11 @@ func (s *Server) forAccount(a *account.Account) (*mcp.Server, error) {
 	}
 	srv := mcp.NewServer(&mcp.Implementation{Name: "librarian", Version: "0"},
 		&mcp.ServerOptions{Instructions: Instructions})
-	t := &tools{cat: c, acc: a, intake: s.intake}
+	t := &tools{cat: c, acc: a, intake: s.intake, embed: s.embed}
 	mcp.AddTool(srv, &mcp.Tool{Name: "list_persons",
 		Description: "Люди, чьи документы хранит аккаунт: код, метка и число документов. Полных имён нет."}, t.listPersons)
 	mcp.AddTool(srv, &mcp.Tool{Name: "search_documents",
-		Description: "Поиск и перечисление документов по словам, человеку и датам, с отсутствующими характеристиками и постранично. Возвращает резюме без персональных данных."}, t.search)
+		Description: "Поиск и перечисление документов по словам и по смыслу запроса, человеку и датам, с отсутствующими характеристиками и постранично. Возвращает резюме без персональных данных."}, t.search)
 	mcp.AddTool(srv, &mcp.Tool{Name: "update_document",
 		Description: "Уточнить документ со слов пользователя: человек, характеристики, дата. Правка помечается как правка ассистента до подтверждения владельцем."}, t.update)
 	mcp.AddTool(srv, &mcp.Tool{Name: "get_document",
@@ -234,7 +242,8 @@ func (s *Server) catalog(a *account.Account) (*catalog.Catalog, error) {
 type tools struct {
 	cat    *catalog.Catalog
 	acc    *account.Account
-	intake Intake // nil when the service does not process in the background
+	intake Intake         // nil when the service does not process in the background
+	embed  embed.Embedder // nil when search goes by words only
 }
 
 // assistantOf names the assistant behind a call: the OAuth client, or the
@@ -333,10 +342,12 @@ func (t *tools) search(ctx context.Context, _ *mcp.CallToolRequest, in searchIn)
 	if in.Offset < 0 {
 		return nil, searchOut{}, fmt.Errorf("offset не может быть отрицательным")
 	}
-	hits, total, err := t.cat.Search(ctx, catalog.SearchQuery{
+	q := catalog.SearchQuery{
 		Text: in.Query, AnyWord: in.AnyWord, Person: in.Person, DateFrom: in.DateFrom, DateTo: in.DateTo,
 		Attrs: attrs, Batch: in.Batch, Missing: in.Missing, Offset: in.Offset, Limit: in.Limit,
-	})
+	}
+	q.VectorModel, q.Vector = t.meaning(ctx, in.Query)
+	hits, total, err := t.cat.Search(ctx, q)
 	if err != nil {
 		return nil, searchOut{}, err
 	}
@@ -357,6 +368,26 @@ func (t *tools) search(ctx context.Context, _ *mcp.CallToolRequest, in searchIn)
 		out.NextOffset = next
 	}
 	return nil, out, nil
+}
+
+// meaning makes the query a vector for search by meaning. Without the
+// embedding service, or when it is slow or down, there is none and the
+// search goes by words: a search never fails or waits because of it.
+func (t *tools) meaning(ctx context.Context, query string) (model string, vector []float32) {
+	query = strings.TrimSpace(query)
+	if t.embed == nil || query == "" {
+		return "", nil
+	}
+	if r := []rune(query); len(r) > 1000 {
+		query = string(r[:1000])
+	}
+	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	defer cancel()
+	model, vector, err := t.embed.Embed(ctx, query, embed.Query)
+	if err != nil {
+		return "", nil
+	}
+	return model, vector
 }
 
 // --- update_document ---------------------------------------------------------

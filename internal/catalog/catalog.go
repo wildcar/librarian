@@ -288,6 +288,17 @@ var schema = []string{
 		sha256  TEXT PRIMARY KEY,
 		removed TEXT NOT NULL
 	);`,
+	// 26: search by meaning (ADR-0009). A document's summary and the pieces of
+	// its essential text as vectors of a local embedding model; source is a
+	// hash of the text they were made from, so a changed text is seen.
+	`CREATE TABLE doc_vectors (
+		doc_id TEXT NOT NULL REFERENCES documents(id) ON DELETE CASCADE,
+		piece  INTEGER NOT NULL,
+		model  TEXT NOT NULL,
+		source TEXT NOT NULL,
+		vector BLOB NOT NULL,            -- float32 little-endian, normalised
+		PRIMARY KEY (doc_id, piece)
+	);`,
 }
 
 // Catalog is an open account catalog.

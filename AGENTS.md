@@ -185,6 +185,7 @@ internal/extract/   verbatim page text: PDF text layer or OCR through the router
 internal/split/     cutting originals into documents: model call + calibrated rules
 internal/layers/    essential text and de-identified summary per document, with checks
 internal/sieve/     is an item an assistant sent a document at all (ADR-0009)
+internal/embed/     vectors for search by meaning: the local embedding service, pieces, sync (ADR-0009)
 internal/pipeline/  the stages in order, the background worker, reading at once for a waiting assistant
 internal/index/     document dates, full-text index, person links (no model calls)
 internal/mcpserver/ MCP endpoint: token -> account -> that account's tools only

@@ -288,5 +288,5 @@ func (s *Server) process(w http.ResponseWriter, r *http.Request, v viewer) {
 
 var stageNames = map[string]string{
 	"extract": "распознавание", "split": "разбивка на документы", "cut": "нарезка файлов", "digest": "резюме",
-	"date": "даты", "describe": "названия и характеристики", "index": "индекс", "folder": "приём папки", "link": "приём ссылки",
+	"date": "даты", "describe": "названия и характеристики", "index": "индекс", "embed": "поиск по смыслу", "folder": "приём папки", "link": "приём ссылки",
 }

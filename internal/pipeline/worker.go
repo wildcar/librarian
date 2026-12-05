@@ -16,6 +16,7 @@ import (
 
 	"github.com/wildcar/librarian/internal/account"
 	"github.com/wildcar/librarian/internal/catalog"
+	"github.com/wildcar/librarian/internal/embed"
 )
 
 // States of an account in the worker.
@@ -218,6 +219,7 @@ func (w *Worker) one(ctx context.Context, id string) error {
 		}
 	})
 	if !p.Any() {
+		w.vectors(ctx, id, c)
 		return nil
 	}
 	pagesOCR, est := 0, 0.0
@@ -261,8 +263,26 @@ func (w *Worker) one(ctx context.Context, id string) error {
 	})
 	if rep != nil {
 		w.log.Printf("%s: done, $%.3f, %d errors", id, rep.CostUSD, len(rep.Errors))
+		if rep.EmbedErr != nil {
+			w.log.Printf("%s: vectors: %v", id, rep.EmbedErr)
+		}
 	}
 	return nil
+}
+
+// vectors makes the vectors an idle account lacks: of documents read before
+// search by meaning was on, or while the embedding service was down.
+func (w *Worker) vectors(ctx context.Context, id string, c *catalog.Catalog) {
+	if w.Tools.Embed == nil {
+		return
+	}
+	made, err := embed.Sync(ctx, c, w.Tools.Embed)
+	if made > 0 {
+		w.log.Printf("%s: vectors for %d documents", id, made)
+	}
+	if err != nil {
+		w.log.Printf("%s: vectors: %v", id, err)
+	}
 }
 
 // intakes takes the account's queued folders and links, one by one.

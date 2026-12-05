@@ -4,6 +4,13 @@ Newest first. Each entry ≤5 lines using the format defined in `AGENTS.md`.
 
 ---
 
+## 2026-12-05 · Search by meaning
+- What: `internal/embed` (client of the local embedding service, pieces, `Sync`), `doc_vectors` (migration 26), a last pipeline stage `embed` and a catch-up in every worker pass; `search_documents` merges words and meaning by reciprocal rank (`catalog.searchBoth`); `LIBRARIAN_EMBED_URL`.
+- Why: owner, 2026-12-05: «давай сделаем поиск по смыслу» (ADR-0009 point 8); «ИИшечка» lost it when its documents moved here.
+- Files: internal/embed/*, internal/catalog/{vectors,persons,catalog}.go, internal/pipeline/{pipeline,worker}.go, internal/mcpserver/server.go, cmd/librarian/main.go, AGENTS/SPEC.md, docs/adr/0009-*.md, deploy/README.md
+- My choices, not reviewed: summary heads every piece, fences 0.83 / 0.03 set on made-up papers, tie order (ADR-0009 "As built").
+- Next: the embedding service as a unit of its own; tuning on real questions.
+
 ## 2026-12-05 · «ИИшечка» switched to the library (in its repository)
 - What: `../agentish` commit `66438fa`: chat uploads go through `add_document` (photos of a message together, wait, sieve), a turn's documents come from `search_documents` (`any_word`, `essential`), the chip and its «Документы» screen open `lib.iishu.ru`; a token per user; a script carries its old documents.
 - Why: owner's choice on 2026-12-05: a token per human, search by words now, a link to the library instead of a screen of its own.
@@ -180,16 +187,3 @@ Newest first. Each entry ≤5 lines using the format defined in `AGENTS.md`.
 - Why: scans whose PDF page claims ~60×85 cm became 70-MP images, ten minutes per page, and the run looked hung; a ✓ beside an empty bar confused the owner.
 - Files: internal/pages/poppler.go, internal/extract/extract.go, internal/catalog/batches.go, internal/web/templates/batches.html
 - Next: read plain text and Markdown files; keep the uploaded file's name.
-
-## 2026-10-22 · A server folder as a source in the web
-- What: allowed roots per account (`account root add|remove|list`, `Account.Within` resolves links); «Папка» browses them and queues a folder with labels; the worker runs the folder intake (`pipeline.IngestFolder`, now also behind `ingest`) before processing; «Пачки» shows the queue and the last intake.
-- Why: owner wants to add documents already on the server from the browser, without leaving it for the rest of the server.
-- Files: internal/account/roots.go, internal/pipeline/folder.go, internal/pipeline/worker.go, internal/web/folder.go, internal/web/templates/*, cmd/librarian/main.go
-- Next: cloud links; the original on the document page.
-
-## 2026-10-22 · Uploads through the web, processed in the background
-- What: `internal/pipeline` runs extract → split → digest → date → index under a per-account flock (`librarian run`); a worker in `serve` runs it after uploads and hourly, holding runs whose OCR estimate is over `LIBRARIAN_AUTO_LIMIT_USD` until «Обработать»; «Загрузить» stores files in the account and makes a labelled batch; «Пачки» shows progress.
-- Why: owner wants to add documents from the browser; the stages were started by hand one by one.
-- Files: internal/pipeline/*, internal/intake/store.go, internal/catalog/batches.go, internal/web/upload.go, internal/web/templates/*, cmd/librarian/main.go
-- Checked live on a throwaway account: upload → search in 8 s, $0.0002; the account was removed.
-- Next: a server folder within allowed roots; cloud links; the original file on the document page.

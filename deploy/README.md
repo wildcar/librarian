@@ -34,3 +34,7 @@ Web interface (ADR-0007): the same address, every path but `/mcp` and `/health`.
 Background processing: `serve` runs the pipeline for new files after uploads and hourly when `ROUTER_URL`/`ROUTER_TOKEN`
 are set; `LIBRARIAN_AUTO_LIMIT_USD` (default 1) is the OCR estimate it may spend without the owner's «Обработать».
 Uploaded files live in `/var/lib/librarian/accounts/<id>/files/`.
+
+Search by meaning: `LIBRARIAN_EMBED_URL=http://127.0.0.1:8091` in the env file points at the local embedding
+service (now the worker of «ИИшечка», `agentish-worker`). Without the line, or while the service is down, search
+goes by words; missing vectors are made on the next worker pass (hourly, or after an upload).

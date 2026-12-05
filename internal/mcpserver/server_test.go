@@ -3,8 +3,10 @@ package mcpserver_test
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -13,6 +15,7 @@ import (
 
 	"github.com/wildcar/librarian/internal/account"
 	"github.com/wildcar/librarian/internal/catalog"
+	"github.com/wildcar/librarian/internal/embed"
 	"github.com/wildcar/librarian/internal/index"
 	"github.com/wildcar/librarian/internal/mcpserver"
 )
@@ -298,6 +301,113 @@ func TestSearchPagingMissingAndReview(t *testing.T) {
 	clean, _ := call(t, s, "get_document", map[string]any{"id": dated})
 	if r, ok := clean["review"].([]any); !ok || len(r) != 0 {
 		t.Errorf("clean document review: %v", clean["review"])
+	}
+}
+
+// meaningFake stands in for the embedding service: a text about blood
+// pressure or its medicine points one way, a text about electricity another,
+// everything else nowhere near either.
+type meaningFake struct {
+	down bool
+}
+
+func (f *meaningFake) Model(context.Context) (string, error) { return "fake", nil }
+
+func (f *meaningFake) Embed(_ context.Context, text, kind string) (string, []float32, error) {
+	if f.down {
+		return "", nil, errors.New("down")
+	}
+	low := strings.ToLower(text)
+	switch {
+	case strings.Contains(low, "лориста"), strings.Contains(low, "давлени"):
+		return "fake", []float32{1, 0, 0, 0}, nil
+	case strings.Contains(low, "электроэнерг"), strings.Contains(low, "за свет"):
+		return "fake", []float32{0, 1, 0, 0}, nil
+	case kind == embed.Query:
+		return "fake", []float32{0, 0, 1, 0}, nil
+	}
+	return "fake", []float32{0, 0, 0, 1}, nil
+}
+
+func TestSearchByMeaning(t *testing.T) {
+	home := t.TempDir()
+	tok, recipe := seed(t, home, "delta", "Иванов Петр Сергеевич", "Рецепт от терапевта.", "Лориста 50 мг, по одной утром.")
+	a, err := account.Open(home, "delta")
+	if err != nil {
+		t.Fatal(err)
+	}
+	c, err := catalog.Open(a.CatalogPath())
+	if err != nil {
+		t.Fatal(err)
+	}
+	bill := addDoc(t, c, strings.Repeat("2", 64), "Счёт за октябрь.", "Электроэнергия: 210 кВт·ч, к оплате 1386 руб.", catalog.Texts{})
+	echo := addDoc(t, c, strings.Repeat("3", 64), "Протокол эхокардиографии.", "Эхокардиография: фракция выброса 58 %.", catalog.Texts{})
+	if _, err := index.Run(context.Background(), c, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	fake := &meaningFake{}
+	if made, err := embed.Sync(context.Background(), c, fake); err != nil || made != 3 {
+		t.Fatalf("vectors: %d documents, %v", made, err)
+	}
+	c.Close()
+
+	srv := mcpserver.New(home)
+	defer srv.Close()
+	srv.SetEmbedder(fake)
+	ts := httptest.NewServer(srv.Handler())
+	defer ts.Close()
+	s := connect(t, ts.URL+"/mcp", tok)
+	defer s.Close()
+	search := func(args map[string]any) []string {
+		t.Helper()
+		out, isErr := call(t, s, "search_documents", args)
+		if isErr {
+			t.Fatalf("search %v failed: %v", args, out)
+		}
+		if got := ids(t, out); int(out["total"].(float64)) != len(got) {
+			t.Fatalf("search %v: total %v, documents %v", args, out["total"], got)
+		}
+		return ids(t, out)
+	}
+
+	// No word of the question is in the recipe: it is found by meaning alone.
+	if got := search(map[string]any{"query": "таблетки от давления", "any_word": true}); !slices.Equal(got, []string{recipe}) {
+		t.Errorf("by meaning: %v, want the recipe %s", got, recipe)
+	}
+	// Words and meaning together. In a whole question meaning goes first,
+	// with exact words the words do.
+	if got := search(map[string]any{"query": "эхокардиография и что от давления", "any_word": true}); !slices.Equal(got, []string{recipe, echo}) {
+		t.Errorf("a question: %v, want %v", got, []string{recipe, echo})
+	}
+	if got := search(map[string]any{"query": "счёт"}); !slices.Equal(got, []string{bill}) {
+		t.Errorf("exact words: %v, want the bill %s", got, bill)
+	}
+	if got := search(map[string]any{"query": "эхокардиография давление"}); !slices.Equal(got, []string{recipe}) {
+		// Both words are in no document, so words find nothing; meaning does.
+		t.Errorf("words that match nothing: %v, want the recipe by meaning", got)
+	}
+	// Filters hold for what meaning finds too.
+	if got := search(map[string]any{"query": "сколько платить за свет", "any_word": true, "missing": []string{"person"}}); !slices.Equal(got, []string{bill}) {
+		t.Errorf("with a filter: %v, want the bill %s", got, bill)
+	}
+	if got := search(map[string]any{"query": "таблетки от давления", "any_word": true, "missing": []string{"person"}}); len(got) != 0 {
+		t.Errorf("the recipe has a person and must not pass the filter: %v", got)
+	}
+	// A question close to nothing finds nothing.
+	if got := search(map[string]any{"query": "какая завтра погода", "any_word": true}); len(got) != 0 {
+		t.Errorf("an unrelated question: %v", got)
+	}
+	// Without a query nothing is embedded: the plain listing stays whole.
+	if got := search(map[string]any{}); len(got) != 3 {
+		t.Errorf("listing: %v", got)
+	}
+	// The service is down: the search goes by words and does not fail.
+	fake.down = true
+	if got := search(map[string]any{"query": "таблетки от давления", "any_word": true}); len(got) != 0 {
+		t.Errorf("without the service: %v, want nothing by words", got)
+	}
+	if got := search(map[string]any{"query": "эхокардиография", "any_word": true}); !slices.Equal(got, []string{echo}) {
+		t.Errorf("without the service, by words: %v, want %s", got, echo)
 	}
 }
 
