@@ -1,6 +1,6 @@
 # ADR-0009: Interactive intake for assistants, one reading, search by meaning
 
-**Status:** Accepted (2026-12-05); built the same day: points 1 to 4 (interactive `add_document`, see "As built"), point 6 (one reading), the model bench of point 7 on scans, and the search option of point 10; search by meaning (8, 9) and the switch of «ИИшечка» are not built
+**Status:** Accepted (2026-12-05); built the same day: points 1 to 4 (interactive `add_document`, see "As built"), point 6 (one reading), the model bench of point 7 on scans, and the search option of point 10; search by meaning (8, 9) is not built; «ИИшечка» is switched in its code (`../agentish` ADR-0007), not yet in production
 **Date:** 2026-12-05
 **Deciders:** wildcar
 **Scope:** MCP `add_document`, the worker queue, extraction (ADR-0002), search, a shared embedding service on `homesrv`; the document subsystem of the neighbouring repository `agentish` («ИИшечка»)
@@ -127,7 +127,7 @@ Choices made while building points 1 to 4; the owner has not reviewed them yet.
 
 ## Open questions
 
-- How a user of «ИИшечка» maps to an account of the librarian (a token per user?).
+- Resolved 2026-12-05: a user of «ИИшечка» maps to an account by an account token the admin sets there (one account per human, ADR-0008).
 - Results of the bench: the model, flattening.
 
 ## Alternatives considered

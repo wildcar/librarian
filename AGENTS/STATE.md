@@ -31,12 +31,11 @@ Order proposed on 2026-12-05; the model bench, the removal of the second reading
 2. The owner reviews the choices of ADR-0009 "As built" (opt-in wait and sieve, no title in the answer, doubt keeps the item).
 3. Embedding service out of the worker of «ИИшечка»; vectors of the essential text; combined search.
 4. WebDAV: virtual tree, upload folder, application passwords.
-5. Switch «ИИшечка» to the librarian; load its 16 filed documents.
+5. «ИИшечка» is switched in code (2026-12-05, `../agentish` commit `66438fa`, its ADR-0007): uploads go through `add_document` with `files`, `wait_seconds` and `sieve`; a turn searches with `any_word` and `essential`; each of its users has an account token, set by the admin there. Left to the owner: `LIBRARY_URL` in its production `.env`, an account and a token per user, `npm run docs-to-library` for the documents filed before.
 
 ## Open questions
 
 - Backup of the store and the catalog (the only copy now); deferred by the owner.
-- How a user of «ИИшечка» maps to an account (a token per user?).
 - WebDAV: top-level groupings, undated names, upload limits; collections as folders.
 - Default grouping of the web tree now that an account is one human.
 - Photos: Yandex Disk by the owner's consent, what is fetched, faces.

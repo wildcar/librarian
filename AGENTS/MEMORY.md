@@ -61,3 +61,4 @@ MEMORY.md = durable facts/agreements; current state -> STATE.md; iteration log -
 - Router `decide` replies carry cost in `cost_usd` (not `cost`).
 - Router provider `codex-oauth` was disabled on 2026-10-18; OpenAI models were reached through OpenRouter instead.
 - Router tools useful here: `chat` (text and images), `decide` (typed yes/no, choice, score questions with probabilities), `local/uvdoc` (unwarps photographed pages).
+- «ИИшечка» (`../agentish`, `lib/library-client.ts`) calls `/mcp` with one POST per tool call and no `initialize`: it relies on `Stateless: true` of the streamable handler and on account tokens (`Bearer lib_…`). Changing either breaks its documents (2026-12-05).

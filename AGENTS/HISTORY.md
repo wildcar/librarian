@@ -4,6 +4,12 @@ Newest first. Each entry ≤5 lines using the format defined in `AGENTS.md`.
 
 ---
 
+## 2026-12-05 · «ИИшечка» switched to the library (in its repository)
+- What: `../agentish` commit `66438fa`: chat uploads go through `add_document` (photos of a message together, wait, sieve), a turn's documents come from `search_documents` (`any_word`, `essential`), the chip and its «Документы» screen open `lib.iishu.ru`; a token per user; a script carries its old documents.
+- Why: owner's choice on 2026-12-05: a token per human, search by words now, a link to the library instead of a screen of its own.
+- Files: AGENTS/STATE.md, AGENTS/MEMORY.md, docs/adr/0009-*.md (this repository); the code is in `../agentish`
+- Next: the owner turns it on in production (`LIBRARY_URL`, accounts and tokens, `docs-to-library`); then search by meaning.
+
 ## 2026-12-05 · Search by any word of a question
 - What: `search_documents` takes `any_word: true` (`catalog.SearchQuery.AnyWord`): one word of the query is enough, short and common words are dropped, bm25 puts the rarest first.
 - Why: «ИИшечка» is being switched to the library (owner, 2026-12-05) and sends the user's question whole; with every word required a question finds nothing. Search by meaning comes later.
@@ -187,9 +193,3 @@ Newest first. Each entry ≤5 lines using the format defined in `AGENTS.md`.
 - Files: internal/pipeline/*, internal/intake/store.go, internal/catalog/batches.go, internal/web/upload.go, internal/web/templates/*, cmd/librarian/main.go
 - Checked live on a throwaway account: upload → search in 8 s, $0.0002; the account was removed.
 - Next: a server folder within allowed roots; cloud links; the original file on the document page.
-
-## 2026-10-22 · Assistants connect by letter (OAuth for MCP)
-- What: the service is its own OAuth 2.1 server (metadata, dynamic registration, authorize by the letter or a web session's button, token with PKCE and rotating refresh tokens); `/mcp` behind the SDK's `RequireBearerToken` takes OAuth and account tokens; «Ассистенты» page lists and disconnects; refinements log the assistant (`doc_changes.actor`, catalog migration 12).
-- Why: owner wants assistants connected by e-mail like the web, with the assistant named in the letter.
-- Files: internal/users/oauth.go, internal/users/users.go, internal/web/oauth.go, internal/web/web.go, internal/web/templates/*, internal/mcpserver/server.go, internal/catalog/catalog.go, internal/catalog/manual.go, internal/account/token.go, internal/report/report.go, cmd/librarian/main.go
-- Next: connect Claude for real; background pipeline and uploads.
