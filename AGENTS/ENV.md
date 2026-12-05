@@ -6,7 +6,7 @@ Update whenever a new tool, credential, or host-specific quirk is learned.
 ## Host
 
 - **Dev and prod**: one Ubuntu 24.04 server `homesrv` (x86_64, 4 cores, 7.6 GB RAM, no GPU — surya stays off), since 2026-10-20. Repo at `/home/wildcar/repo/librarian`.
-- Public name of the service: `lib.iishu.ru` since 2026-12-05 (CNAME to `iishu.ru`, zone at masterhost; `lib.wildcar.ru` is switched off: its vhost is disabled, the file and the certificate are still on the server). Apache owns ports 80/443 with Let's Encrypt certificates; other MCP services on this host (rtorrent-mcp, yt-dlp-mcp) run as systemd units.
+- Public name of the service: `lib.iishu.ru` since 2026-12-05 (CNAME to `iishu.ru`, zone at masterhost; `lib.wildcar.ru` is switched off: its vhost file and certificate were deleted from the server the same day; the DNS record is the owner's to remove). Apache owns ports 80/443 with Let's Encrypt certificates; other MCP services on this host (rtorrent-mcp, yt-dlp-mcp) run as systemd units.
 - model-router-mcp runs on another server: `https://mr.wildcar.org/mcp/`.
 - Former dev: Windows 10, repo at `C:\Users\sergey_e\D\repo\librarian`; its quirks are kept below for `tools/ocrbench`.
 - Archive for experiments on Windows: `C:\Users\sergey_e\D\personal\library\` (only `_эксперименты` reports with personal data, outside the repo).

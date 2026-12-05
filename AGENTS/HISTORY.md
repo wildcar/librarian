@@ -5,7 +5,7 @@ Newest first. Each entry ≤5 lines using the format defined in `AGENTS.md`.
 ---
 
 ## 2026-12-05 · The service moved to lib.iishu.ru
-- What: certificate and Apache vhost for `lib.iishu.ru`, `LIBRARIAN_PUBLIC_URL=https://lib.iishu.ru`, `MAIL_FROM=library@iishu.ru`; the vhost `lib.wildcar.ru` disabled without a redirect.
+- What: certificate and Apache vhost for `lib.iishu.ru`, `LIBRARIAN_PUBLIC_URL=https://lib.iishu.ru`, `MAIL_FROM=library@iishu.ru`; the vhost `lib.wildcar.ru` switched off without a redirect, its file and certificate deleted.
 - Why: owner's decision; the router project `librarian` already names this site.
 - Files: deploy/apache-lib.iishu.ru.conf (renamed), deploy/{README.md,librarian.service}, README.md, AGENTS/{SPEC,STATE,ENV}.md, docs/adr/0007-*.md
 - Next: reconnect assistants at the new address; remove the second reading.
