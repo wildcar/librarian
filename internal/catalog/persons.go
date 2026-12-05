@@ -216,7 +216,11 @@ func (c *Catalog) IndexText(ctx context.Context, docID, summary, essential strin
 
 // SearchQuery filters documents. Every field is optional.
 type SearchQuery struct {
-	Text     string // words; each matches as a prefix, all must occur
+	Text string // words; each matches as a prefix, all must occur
+	// AnyWord makes one word of Text enough: for a whole question put as the
+	// query (ADR-0009). Short and common words are left out, the documents
+	// with the rarest words of the question come first.
+	AnyWord  bool
 	Person   string // person code
 	DateFrom string // YYYY-MM-DD, inclusive
 	DateTo   string
@@ -265,7 +269,11 @@ func (c *Catalog) Search(ctx context.Context, q SearchQuery) ([]Hit, int, error)
 	args := []any{}
 	from := "documents d JOIN texts t ON t.doc_id = d.id"
 	order := "COALESCE(t.doc_date, '') DESC, d.id"
-	if m := ftsQuery(q.Text); m != "" {
+	m := ftsQuery(q.Text, q.AnyWord)
+	if q.AnyWord && m == "" && strings.TrimSpace(q.Text) != "" {
+		return nil, 0, nil // a question of common words only finds nothing, not everything
+	}
+	if m != "" {
 		// With words, the best match comes first (bm25, summary weighted over
 		// the essential text); without them, the newest document.
 		from += " JOIN docs_fts ON docs_fts.doc_id = d.id"
@@ -500,13 +508,18 @@ func summaryReason(flag string) string {
 // ftsQuery turns free words into an FTS5 query: every word must occur, as a
 // prefix of a shortened stem, so Russian endings do not stop a match
 // ("кардиологу" finds "кардиолог"). Other characters are dropped, so user
-// input can never form FTS syntax.
-func ftsQuery(text string) string {
+// input can never form FTS syntax. With anyWord one word is enough, and the
+// words that say nothing about a document (short ones, question words) are
+// left out.
+func ftsQuery(text string, anyWord bool) string {
 	var terms []string
 	for _, w := range strings.FieldsFunc(strings.ToLower(text), func(r rune) bool {
 		return !unicode.IsLetter(r) && !unicode.IsDigit(r)
 	}) {
 		r := []rune(w)
+		if anyWord && (len(r) < 4 || commonWords[w]) && !isNumber(w) {
+			continue
+		}
 		if len(r) > 5 {
 			r = r[:max(4, len(r)-2)]
 		}
@@ -514,8 +527,35 @@ func ftsQuery(text string) string {
 			terms = append(terms, `"`+string(r)+`"*`)
 		}
 	}
+	if anyWord {
+		return strings.Join(terms, " OR ")
+	}
 	return strings.Join(terms, " AND ")
 }
+
+func isNumber(w string) bool {
+	for _, r := range w {
+		if !unicode.IsDigit(r) {
+			return false
+		}
+	}
+	return len(w) >= 2
+}
+
+// commonWords are words of a question that every text holds; with AnyWord
+// they would match everything.
+var commonWords = func() map[string]bool {
+	m := map[string]bool{}
+	for _, w := range strings.Fields(`когда какой какая какое какие какого каком какую каких сколько который которая
+		которые можно нужно надо меня тебя тебе него неё ними него если чтобы этот этого этой этом эту эти этих
+		того тоже также пожалуйста скажи подскажи напомни расскажи покажи найди посмотри было были была будет
+		будут есть очень после перед через между около ещё еще уже только даже либо зачем почему куда откуда
+		там здесь сейчас потом тогда всегда никогда может могу можешь хочу хочешь надо мной свой своя свои
+		своё мной тобой наш наша наши ваш ваша ваши что-то чего чему кому кого чём`) {
+		m[w] = true
+	}
+	return m
+}()
 
 // DocDateOf returns a document's full date, its partial date and their source.
 func (c *Catalog) DocDateOf(ctx context.Context, docID string) (date, partial, source string, err error) {

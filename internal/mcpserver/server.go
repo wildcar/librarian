@@ -25,7 +25,8 @@ import (
 // Instructions tell the assistant how to use the archive.
 const Instructions = `Архив документов одного аккаунта: документы нескольких людей (list_persons).
 search_documents ищет по словам и фильтрует по человеку и датам; без слов перечисляет все документы,
-новые первыми. total — сколько документов подходит всего; пока есть next_offset, повтори запрос
+новые первыми. В документе должны быть все слова query; с any_word=true хватает любого из них, так
+можно передать вопрос пользователя целиком. total — сколько документов подходит всего; пока есть next_offset, повтори запрос
 с offset=next_offset, чтобы просмотреть все. get_document отдаёт документ.
 У документа может не быть даты или человека: так бывает, документ от этого не хуже, по нему просто
 меньше известно. date — дата создания документа (когда его составили, выдали, подписали), а не
@@ -278,6 +279,7 @@ func (t *tools) listPersons(ctx context.Context, _ *mcp.CallToolRequest, _ noInp
 
 type searchIn struct {
 	Query    string   `json:"query,omitempty" jsonschema:"слова для поиска, например «кардиолог эхокардиография»"`
+	AnyWord  bool     `json:"any_word,omitempty" jsonschema:"true — достаточно любого из слов query: для вопроса пользователя, переданного целиком. Короткие и общие слова не учитываются, первыми идут документы с редкими словами вопроса. По умолчанию в документе должны быть все слова"`
 	Person   string   `json:"person,omitempty" jsonschema:"код человека из list_persons"`
 	DateFrom string   `json:"date_from,omitempty" jsonschema:"не раньше этой даты документа, ГГГГ-ММ-ДД"`
 	DateTo   string   `json:"date_to,omitempty" jsonschema:"не позже этой даты документа, ГГГГ-ММ-ДД"`
@@ -332,7 +334,7 @@ func (t *tools) search(ctx context.Context, _ *mcp.CallToolRequest, in searchIn)
 		return nil, searchOut{}, fmt.Errorf("offset не может быть отрицательным")
 	}
 	hits, total, err := t.cat.Search(ctx, catalog.SearchQuery{
-		Text: in.Query, Person: in.Person, DateFrom: in.DateFrom, DateTo: in.DateTo,
+		Text: in.Query, AnyWord: in.AnyWord, Person: in.Person, DateFrom: in.DateFrom, DateTo: in.DateTo,
 		Attrs: attrs, Batch: in.Batch, Missing: in.Missing, Offset: in.Offset, Limit: in.Limit,
 	})
 	if err != nil {

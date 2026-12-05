@@ -147,6 +147,18 @@ func TestServerIsolationAndTools(t *testing.T) {
 	if fb, _ := json.Marshal(full); !strings.Contains(string(fb), "Пациент: Иванов") || strings.Contains(string(fb), docB) {
 		t.Errorf("search with the essential text: %s", fb)
 	}
+	// A whole question finds nothing when every word must occur, and the
+	// document when one word is enough; a question of common words finds nothing.
+	const question = "когда мне делали эхокардиографию и что сказал врач?"
+	if strict, _ := call(t, a, "search_documents", map[string]any{"query": question}); strict["total"] != float64(0) {
+		t.Errorf("all words: %v", strict)
+	}
+	if loose, _ := call(t, a, "search_documents", map[string]any{"query": question, "any_word": true}); loose["total"] != float64(1) {
+		t.Errorf("any word: %v", loose)
+	}
+	if none, _ := call(t, a, "search_documents", map[string]any{"query": "а что это было?", "any_word": true}); none["total"] != float64(0) {
+		t.Errorf("common words: %v", none)
+	}
 	byPerson, _ := call(t, a, "search_documents", map[string]any{"person": "Pa", "date_from": "2022-01-01", "date_to": "2022-12-31"})
 	if docs, _ := byPerson["documents"].([]any); len(docs) != 1 {
 		t.Errorf("person and date filter: %v", byPerson)

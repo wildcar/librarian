@@ -4,6 +4,12 @@ Newest first. Each entry ≤5 lines using the format defined in `AGENTS.md`.
 
 ---
 
+## 2026-12-05 · Search by any word of a question
+- What: `search_documents` takes `any_word: true` (`catalog.SearchQuery.AnyWord`): one word of the query is enough, short and common words are dropped, bm25 puts the rarest first.
+- Why: «ИИшечка» is being switched to the library (owner, 2026-12-05) and sends the user's question whole; with every word required a question finds nothing. Search by meaning comes later.
+- Files: internal/catalog/persons.go, internal/mcpserver/server.go, AGENTS/SPEC.md
+- Next: the switch itself in `../agentish` (a token per user, a link to the library instead of its own documents screen).
+
 ## 2026-12-05 · `add_document` waits for the reading, joins photos, sifts non-documents
 - What: `files` (images joined into one PDF, `pages.ImagesPDF`, EXIF orientation), `wait_seconds` (answer `read` with the verbatim text; `pipeline.Worker.Read` reads beside a running batch under claims), `sieve` (`internal/sieve`: under 40 letters or judged by GPT-6 Luna, then deleted whole); `search_documents` with `essential: true`.
 - Why: ADR-0009 points 1 to 4 and 10. My choices, not reviewed by the owner: wait and sieve are opt-in, no title in the answer, doubt keeps the item, no literal second queue (ADR-0009 "As built").
