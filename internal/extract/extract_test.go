@@ -111,7 +111,7 @@ func setup(t *testing.T, files map[string][]byte) *env {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { c.Close() })
-	if _, err := intake.Folder(context.Background(), c, src, 2); err != nil {
+	if _, err := intake.Folder(context.Background(), c, "", src, 2); err != nil {
 		t.Fatal(err)
 	}
 	ocr := &fakeOCR{fail: map[int]bool{}}

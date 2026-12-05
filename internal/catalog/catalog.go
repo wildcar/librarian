@@ -268,6 +268,11 @@ var schema = []string{
 	// batch keeps which assistant and the user's words.
 	`ALTER TABLE batches ADD COLUMN actor TEXT;
 	ALTER TABLE batches ADD COLUMN reason TEXT;`,
+	// 24: the library keeps every original (ADR-0008). A source marked kept is
+	// the library's own copy in the account's store, files/<sha[:2]>/<sha><ext>;
+	// uploads and files fetched from links were kept there from the start.
+	`ALTER TABLE sources ADD COLUMN kept INTEGER NOT NULL DEFAULT 0;
+	UPDATE sources SET kept = 1 WHERE uri LIKE '%/files/' || substr(sha256, 1, 2) || '/' || sha256 || '%';`,
 }
 
 // Catalog is an open account catalog.
@@ -354,7 +359,8 @@ type Seen struct {
 	MTime   time.Time
 	MIME    string // by content
 	ExtMIME string // by file extension, may be empty
-	Name    string // the name an uploaded file was sent with; "" for a folder file
+	Name    string // the name a kept file came with; "" for a folder file
+	Kept    bool   // the library's own copy in the account's store
 	At      time.Time
 }
 
@@ -375,16 +381,32 @@ func (c *Catalog) RecordSeen(ctx context.Context, s Seen) (newOriginal bool, err
 	}
 	n, _ := res.RowsAffected()
 	_, err = tx.ExecContext(ctx,
-		`INSERT INTO sources (uri, sha256, size, mtime, ext_mime, first_seen, last_seen, missing, name)
-		 VALUES (?, ?, ?, ?, ?, ?, ?, 0, NULLIF(?, ''))
+		`INSERT INTO sources (uri, sha256, size, mtime, ext_mime, first_seen, last_seen, missing, name, kept)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, 0, NULLIF(?, ''), ?)
 		 ON CONFLICT(uri) DO UPDATE SET sha256 = excluded.sha256, size = excluded.size,
 		   mtime = excluded.mtime, ext_mime = excluded.ext_mime,
-		   last_seen = excluded.last_seen, missing = 0, name = COALESCE(excluded.name, name)`,
-		s.URI, s.SHA256, s.Size, s.MTime.UTC().Format(time.RFC3339Nano), s.ExtMIME, at, at, s.Name)
+		   last_seen = excluded.last_seen, missing = 0, name = COALESCE(excluded.name, name),
+		   kept = excluded.kept`,
+		s.URI, s.SHA256, s.Size, s.MTime.UTC().Format(time.RFC3339Nano), s.ExtMIME, at, at, s.Name, s.Kept)
 	if err != nil {
 		return false, fmt.Errorf("record source %s: %w", s.URI, err)
 	}
 	return n == 1, tx.Commit()
+}
+
+// KeptCopy returns the URI of the library's own copy of an original, or ""
+// when the store has none.
+func (c *Catalog) KeptCopy(ctx context.Context, sha string) (string, error) {
+	var uri string
+	err := c.db.QueryRowContext(ctx,
+		"SELECT uri FROM sources WHERE sha256 = ? AND kept = 1 AND missing = 0 ORDER BY first_seen LIMIT 1", sha).Scan(&uri)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", nil
+	}
+	if err != nil {
+		return "", fmt.Errorf("kept copy %s: %w", sha[:12], err)
+	}
+	return uri, nil
 }
 
 // TouchSource marks an unchanged source as seen again.
@@ -458,13 +480,14 @@ type Duplicate struct {
 	URIs   []string
 }
 
-// Duplicates lists originals with more than one present source, largest first.
+// Duplicates lists originals found in more than one place, largest first.
+// The library's own copy is not a place the owner keeps a file in.
 func (c *Catalog) Duplicates(ctx context.Context) ([]Duplicate, error) {
 	rows, err := c.db.QueryContext(ctx, `
 		SELECT o.sha256, o.size, o.mime, s.uri
 		FROM originals o JOIN sources s ON s.sha256 = o.sha256
-		WHERE s.missing = 0 AND o.sha256 IN (
-			SELECT sha256 FROM sources WHERE missing = 0 GROUP BY sha256 HAVING COUNT(*) > 1)
+		WHERE s.missing = 0 AND s.kept = 0 AND o.sha256 IN (
+			SELECT sha256 FROM sources WHERE missing = 0 AND kept = 0 GROUP BY sha256 HAVING COUNT(*) > 1)
 		ORDER BY o.size DESC, o.sha256, s.uri`)
 	if err != nil {
 		return nil, fmt.Errorf("duplicates: %w", err)

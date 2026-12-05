@@ -48,7 +48,7 @@ type Pending struct {
 	SHA256 string
 	MIME   string
 	Size   int64
-	URIs   []string // present sources, oldest first
+	URIs   []string // present sources: the library's own copy first, then oldest first
 }
 
 // PendingExtraction lists originals without finished extraction; errors are
@@ -58,7 +58,7 @@ func (c *Catalog) PendingExtraction(ctx context.Context, limit int) ([]Pending, 
 		FROM originals o JOIN sources s ON s.sha256 = o.sha256 AND s.missing = 0
 		LEFT JOIN extraction e ON e.sha256 = o.sha256
 		WHERE e.status IS NULL OR e.status = 'error'
-		ORDER BY o.first_seen, o.sha256, s.first_seen`
+		ORDER BY o.first_seen, o.sha256, s.kept DESC, s.first_seen`
 	rows, err := c.db.QueryContext(ctx, q)
 	if err != nil {
 		return nil, fmt.Errorf("pending extraction: %w", err)
@@ -221,23 +221,22 @@ func (c *Catalog) ExtractionSummary(ctx context.Context) (ExtractionStats, error
 
 // SourceFile is one file an original was found as.
 type SourceFile struct {
-	Name     string // what the owner calls it: the uploaded name or the file's own
+	Name     string // what the owner calls it: the name it came with or the file's own
 	Path     string // where it lies on the server, for a folder file
-	File     string // the file on the server, folder file or upload
-	Uploaded bool
-	Missing  bool // gone from its folder since
+	File     string // the file on the server, folder file or the library's copy
+	Uploaded bool   // the library's own copy in the store (upload, link, or copied from a folder)
+	Missing  bool   // gone from its folder since
 }
 
-// sourceFile names a source: an upload is kept under its hash, so its name
-// is the one it was sent with (unknown for uploads made before names were
-// kept); a folder file is its path.
-func sourceFile(sha, uri string, name sql.NullString, missing bool) SourceFile {
+// sourceFile names a source: the library's copy lies under its hash, so its
+// name is the one the file came with (unknown for uploads made before names
+// were kept); a folder file is its path.
+func sourceFile(uri string, name sql.NullString, kept, missing bool) SourceFile {
 	p := strings.TrimPrefix(uri, "file://")
-	base := path.Base(p)
-	if strings.TrimSuffix(base, path.Ext(base)) == sha {
+	if kept {
 		return SourceFile{Name: name.String, File: p, Uploaded: true, Missing: missing}
 	}
-	return SourceFile{Name: base, Path: p, File: p, Missing: missing}
+	return SourceFile{Name: path.Base(p), Path: p, File: p, Missing: missing}
 }
 
 // OriginalMIME is the content type an original was recognised as.
@@ -249,10 +248,11 @@ func (c *Catalog) OriginalMIME(ctx context.Context, sha string) (string, error) 
 	return m, nil
 }
 
-// SourceFiles lists the files an original was found as, oldest first.
+// SourceFiles lists the files an original was found as: the library's own
+// copy first, then oldest first.
 func (c *Catalog) SourceFiles(ctx context.Context, sha string) ([]SourceFile, error) {
 	rows, err := c.db.QueryContext(ctx,
-		`SELECT uri, name, missing FROM sources WHERE sha256 = ? ORDER BY first_seen, uri`, sha)
+		`SELECT uri, name, kept, missing FROM sources WHERE sha256 = ? ORDER BY kept DESC, first_seen, uri`, sha)
 	if err != nil {
 		return nil, fmt.Errorf("source files: %w", err)
 	}
@@ -261,11 +261,11 @@ func (c *Catalog) SourceFiles(ctx context.Context, sha string) ([]SourceFile, er
 	for rows.Next() {
 		var uri string
 		var name sql.NullString
-		var missing bool
-		if err := rows.Scan(&uri, &name, &missing); err != nil {
+		var kept, missing bool
+		if err := rows.Scan(&uri, &name, &kept, &missing); err != nil {
 			return nil, fmt.Errorf("source files: %w", err)
 		}
-		out = append(out, sourceFile(sha, uri, name, missing))
+		out = append(out, sourceFile(uri, name, kept, missing))
 	}
 	return out, rows.Err()
 }

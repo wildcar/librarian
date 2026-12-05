@@ -207,7 +207,7 @@ func run(ctx context.Context, args []string, out io.Writer) error {
 				l.New = &catalog.Person{Code: labels.persons[0], Label: labels.label, FullName: labels.name,
 					Aliases: labels.aliases, BirthDate: labels.birth}
 			}
-			f, err := pipeline.IngestFolder(ctx, c, fs.Arg(0), *workers, l)
+			f, err := pipeline.IngestFolder(ctx, c, a.Root(), fs.Arg(0), *workers, l)
 			if f != nil && f.Intake != nil {
 				report.Intake(out, f.Intake)
 			}

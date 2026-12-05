@@ -346,8 +346,8 @@ func PageText(w io.Writer, sha string, ps []catalog.Page) {
 // Intake prints the result of one intake run.
 func Intake(w io.Writer, r *intake.Report) {
 	fmt.Fprintf(w, "Папка: %s\n", r.Root)
-	fmt.Fprintf(w, "Файлов: %d, из них без изменений с прошлого раза: %d, прочитано: %d, новых оригиналов: %d\n",
-		r.Files, r.Unchanged, r.Hashed, r.NewFiles)
+	fmt.Fprintf(w, "Файлов: %d, из них без изменений с прошлого раза: %d, прочитано: %d, новых оригиналов: %d, скопировано в хранилище: %d\n",
+		r.Files, r.Unchanged, r.Hashed, r.NewFiles, r.Copied)
 	if len(r.Skipped) > 0 {
 		keys := sortedKeys(r.Skipped)
 		parts := make([]string, 0, len(keys))

@@ -54,7 +54,7 @@ func TestFolderLifecycle(t *testing.T) {
 	write(t, filepath.Join(src, "photo.pdf"), jpegBytes) // wrong extension
 
 	c := newCatalog(t, "family")
-	rep, err := intake.Folder(ctx, c, src, 3)
+	rep, err := intake.Folder(ctx, c, "", src, 3)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -90,7 +90,7 @@ func TestFolderLifecycle(t *testing.T) {
 	}
 
 	// Second run: nothing changed, nothing is read again.
-	rep, err = intake.Folder(ctx, c, src, 3)
+	rep, err = intake.Folder(ctx, c, "", src, 3)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -107,7 +107,7 @@ func TestFolderLifecycle(t *testing.T) {
 	if err := os.Remove(filepath.Join(src, "Папа", "копия скана.pdf")); err != nil {
 		t.Fatal(err)
 	}
-	rep, err = intake.Folder(ctx, c, src, 3)
+	rep, err = intake.Folder(ctx, c, "", src, 3)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -132,7 +132,7 @@ func TestOriginalsUntouched(t *testing.T) {
 		t.Fatal(err)
 	}
 	c := newCatalog(t, "family")
-	if _, err := intake.Folder(context.Background(), c, src, 1); err != nil {
+	if _, err := intake.Folder(context.Background(), c, "", src, 1); err != nil {
 		t.Fatal(err)
 	}
 	got, err := os.ReadFile(p)
@@ -154,7 +154,7 @@ func TestAccountsAreIsolated(t *testing.T) {
 	src := t.TempDir()
 	write(t, filepath.Join(src, "a.pdf"), pdfBytes)
 	alpha, beta := newCatalog(t, "alpha"), newCatalog(t, "beta")
-	if _, err := intake.Folder(ctx, alpha, src, 1); err != nil {
+	if _, err := intake.Folder(ctx, alpha, "", src, 1); err != nil {
 		t.Fatal(err)
 	}
 	st, err := beta.Stats(ctx)
@@ -163,5 +163,49 @@ func TestAccountsAreIsolated(t *testing.T) {
 	}
 	if st.Originals != 0 || st.Sources != 0 {
 		t.Errorf("account beta sees %d originals after intake into alpha", st.Originals)
+	}
+}
+
+// The library keeps every original (ADR-0008): a folder file is copied into
+// the account's store once, also when it was recorded before copies were made,
+// and stays readable after the folder file is gone.
+func TestFolderFilesAreKept(t *testing.T) {
+	ctx := context.Background()
+	src, store := t.TempDir(), t.TempDir()
+	write(t, filepath.Join(src, "scan.pdf"), pdfBytes)
+	write(t, filepath.Join(src, "sub", "copy.pdf"), pdfBytes) // the same original twice
+	write(t, filepath.Join(src, "note.txt"), []byte("Прием кардиолога\n"))
+	c := newCatalog(t, "family")
+	if _, err := intake.Folder(ctx, c, "", src, 2); err != nil { // as before ADR-0008
+		t.Fatal(err)
+	}
+	rep, err := intake.Folder(ctx, c, store, src, 2)
+	if err != nil || len(rep.Errors) != 0 {
+		t.Fatal(err, rep)
+	}
+	if rep.Copied != 2 || rep.NewFiles != 0 {
+		t.Errorf("first run with a store: copied=%d new=%d, want 2 0", rep.Copied, rep.NewFiles)
+	}
+	rep, err = intake.Folder(ctx, c, store, src, 2)
+	if err != nil || rep.Copied != 0 || rep.Unchanged != 3 || rep.Hashed != 0 {
+		t.Errorf("second run: %+v, %v; want nothing copied or read", rep, err)
+	}
+	sha, err := intake.HashFile(filepath.Join(src, "scan.pdf"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.RemoveAll(src); err != nil {
+		t.Fatal(err)
+	}
+	files, err := c.SourceFiles(ctx, sha)
+	if err != nil || len(files) != 3 || !files[0].Uploaded || files[0].Name == "" {
+		t.Fatalf("source files = %+v, %v; want the library's copy first", files, err)
+	}
+	if got, err := intake.HashFile(files[0].File); err != nil || got != sha {
+		t.Errorf("the kept copy: %s, %v", got, err)
+	}
+	d, err := c.Duplicates(ctx)
+	if err != nil || len(d) != 1 || len(d[0].URIs) != 2 {
+		t.Errorf("duplicates = %+v, %v; want the two folder places, not the library's copy", d, err)
 	}
 }

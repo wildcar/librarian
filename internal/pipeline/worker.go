@@ -278,7 +278,7 @@ func (w *Worker) intakes(ctx context.Context, id string, a *account.Account, c *
 		if j.link != "" {
 			note, logged = w.link(ctx, id, a, c, j)
 		} else {
-			note = w.folder(ctx, id, c, j)
+			note = w.folder(ctx, id, a, c, j)
 			logged = note
 		}
 		w.log.Printf("%s: %s", id, logged)
@@ -291,9 +291,9 @@ func (w *Worker) intakes(ctx context.Context, id string, a *account.Account, c *
 	}
 }
 
-func (w *Worker) folder(ctx context.Context, id string, c *catalog.Catalog, j job) string {
+func (w *Worker) folder(ctx context.Context, id string, a *account.Account, c *catalog.Catalog, j job) string {
 	w.set(id, func(s *Status) { s.State, s.Stage = Running, "folder" })
-	f, err := IngestFolder(ctx, c, j.path, max(w.Tools.Workers, 1), j.labels)
+	f, err := IngestFolder(ctx, c, a.Root(), j.path, max(w.Tools.Workers, 1), j.labels)
 	note := ""
 	switch {
 	case err != nil:

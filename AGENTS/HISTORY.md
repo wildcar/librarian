@@ -4,6 +4,12 @@ Newest first. Each entry ≤5 lines using the format defined in `AGENTS.md`.
 
 ---
 
+## 2026-12-05 · Folder files are copied into the store
+- What: `intake.Keep` copies each folder file to `files/<sha[:2]>/<sha><ext>` and records it as a source with `kept = 1` (migration 24 marks the old uploads); the copy is read first; a folder taken earlier is copied on its next intake.
+- Why: ADR-0008 point 1: the library keeps every original, a folder may move or vanish.
+- Files: internal/intake/{store,intake}.go, internal/catalog/{catalog,pages,batches}.go, internal/pipeline/{folder,worker}.go, cmd/librarian/main.go, AGENTS/SPEC.md
+- Next: cut PDFs per document; delete a document in the web.
+
 ## 2026-12-05 · The tesseract second reading removed
 - What: `internal/extract/check.go`, `pages.Tesseract`, `Stage.Verify`, `librarian verify`, `--no-check`, the page flag in `review`, «Прочитано верно» in the web and the catalog calls behind them are gone; a page is read once.
 - Why: ADR-0009 point 6, owner's go-ahead: no flag on 156 sample pages, 4 s of CPU a page, false flags expected on phone photos. Old catalogs keep the `check_*`, `flagged`, `pages.confirmed` columns unused (no destructive migration without a backup).

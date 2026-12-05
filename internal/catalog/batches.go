@@ -379,10 +379,10 @@ func (c *Catalog) BatchProgresses(ctx context.Context) (map[int64]BatchProgress,
 		return nil, err
 	}
 	kinds, err := c.db.QueryContext(ctx, `
-		SELECT bo.batch_id, s.sha256, s.uri, s.name, s.missing FROM batch_originals bo
+		SELECT bo.batch_id, s.sha256, s.uri, s.name, s.kept, s.missing FROM batch_originals bo
 		JOIN extraction e ON e.sha256 = bo.sha256 AND e.status = 'unsupported'
 		JOIN sources s ON s.sha256 = bo.sha256
-		ORDER BY bo.batch_id, s.first_seen, s.uri`)
+		ORDER BY bo.batch_id, s.kept DESC, s.first_seen, s.uri`)
 	if err != nil {
 		return nil, fmt.Errorf("batch progress: %w", err)
 	}
@@ -392,8 +392,8 @@ func (c *Catalog) BatchProgresses(ctx context.Context) (map[int64]BatchProgress,
 		var id int64
 		var sha, uri string
 		var name sql.NullString
-		var missing bool
-		if err := kinds.Scan(&id, &sha, &uri, &name, &missing); err != nil {
+		var kept, missing bool
+		if err := kinds.Scan(&id, &sha, &uri, &name, &kept, &missing); err != nil {
 			return nil, fmt.Errorf("batch progress: %w", err)
 		}
 		k := [2]string{fmt.Sprint(id), sha}
@@ -401,7 +401,7 @@ func (c *Catalog) BatchProgresses(ctx context.Context) (map[int64]BatchProgress,
 			continue // one name per original
 		}
 		seen[k] = true
-		f := sourceFile(sha, uri, name, missing)
+		f := sourceFile(uri, name, kept, missing)
 		if f.Name == "" {
 			f.Name = "файл без имени" + path.Ext(uri)
 		}

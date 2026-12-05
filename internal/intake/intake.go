@@ -1,5 +1,6 @@
 // Package intake walks a folder and records every file in the account catalog:
-// content hash, size, type and where it was seen. Originals are only read.
+// content hash, size, type and where it was seen, and copies it into the
+// account's store (ADR-0008). Originals are only read.
 package intake
 
 import (
@@ -25,6 +26,7 @@ type Report struct {
 	Unchanged int            // same path, size and mtime as last time: not re-hashed
 	Hashed    int            // read and hashed
 	NewFiles  int            // originals the account had never seen
+	Copied    int            // files copied into the account's store
 	Skipped   map[string]int // reason -> count
 	Errors    []string
 	Missing   int64 // sources under Root that disappeared since the last run
@@ -86,9 +88,11 @@ type result struct {
 	err  error
 }
 
-// Folder records every file under root in the catalog. Workers hash in
-// parallel; catalog writes happen on the calling goroutine.
-func Folder(ctx context.Context, cat *catalog.Catalog, root string, workers int) (*Report, error) {
+// Folder records every file under root in the catalog and copies it into
+// the account's store (store is the account's storage directory; "" records
+// without copying). Workers hash in parallel; catalog writes and copies
+// happen on the calling goroutine.
+func Folder(ctx context.Context, cat *catalog.Catalog, store, root string, workers int) (*Report, error) {
 	start := time.Now()
 	abs, err := filepath.Abs(root)
 	if err != nil {
@@ -181,9 +185,19 @@ func Folder(ctx context.Context, cat *catalog.Catalog, root string, workers int)
 				return err
 			}
 			if prev != nil && prev.Size == info.Size() && prev.MTime.Equal(info.ModTime().UTC()) {
-				w.unchanged = append(w.unchanged, uri)
-				w.seen = append(w.seen, prev.SHA256)
-				return nil
+				// A file recorded before the library kept copies is read
+				// once more to be copied.
+				kept := "-"
+				if store != "" {
+					if kept, err = cat.KeptCopy(ctx, prev.SHA256); err != nil {
+						return err
+					}
+				}
+				if kept != "" {
+					w.unchanged = append(w.unchanged, uri)
+					w.seen = append(w.seen, prev.SHA256)
+					return nil
+				}
 			}
 			select {
 			case jobs <- job{path: path, uri: uri, info: info}:
@@ -216,6 +230,14 @@ func Folder(ctx context.Context, cat *catalog.Catalog, root string, workers int)
 		if isNew {
 			rep.NewFiles++
 			rep.New = append(rep.New, r.sha)
+		}
+		if store != "" {
+			copied, err := Keep(ctx, cat, store, r.path, r.sha, r.mime)
+			if err != nil {
+				rep.Errors = append(rep.Errors, fmt.Sprintf("%s: %v", r.path, err))
+			} else if copied {
+				rep.Copied++
+			}
 		}
 	}
 	if err := <-walkErr; err != nil {

@@ -29,12 +29,13 @@ type Folder struct {
 	Index  *index.Report // when labels were given
 }
 
-// IngestFolder records a folder's files and makes their batch: the new
+// IngestFolder records a folder's files, copies them into the account's
+// store (root is the account's storage directory) and makes their batch: the new
 // originals, or, when the owner labelled the folder, every original seen in
 // it, since the owner labelled the folder as a whole. A run that brings
 // nothing new and labels nothing makes no batch.
-func IngestFolder(ctx context.Context, c *catalog.Catalog, path string, workers int, l Labels) (*Folder, error) {
-	rep, err := intake.Folder(ctx, c, path, workers)
+func IngestFolder(ctx context.Context, c *catalog.Catalog, root, path string, workers int, l Labels) (*Folder, error) {
+	rep, err := intake.Folder(ctx, c, root, path, workers)
 	if err != nil {
 		return nil, err
 	}
