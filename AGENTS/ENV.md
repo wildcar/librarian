@@ -19,7 +19,7 @@ Update whenever a new tool, credential, or host-specific quirk is learned.
 - Go 1.27.3 from go.dev in `/usr/local/go`, linked into `/usr/local/bin` (apt has only 1.22; module floor `go 1.26.0`). gcc from `build-essential`, so `go test -race` works.
 - poppler-utils 24.02 (`pdftotext`, `pdftoppm` on PATH; `LIBRARIAN_POPPLER_DIR` not needed).
 - catdoc 0.95 and python3-xlrd 2.0.1 (apt, 2026-10-22) for old .doc and .xls; `xls2csv` from catdoc is not used: it shifted a test date by four years.
-- tesseract 5.3.4 (apt); language data `rus`, `eng` from tessdata_best and `osd` in `/usr/local/share/tessdata` — set `LIBRARIAN_TESSDATA` to it (apt tessdata has no `rus`).
+- tesseract 5.3.4 (apt); language data `rus`, `eng` from tessdata_best and `osd` in `/usr/local/share/tessdata` (apt tessdata has no `rus`). Since 2026-12-05 only `tools/ocrbench` uses tesseract: the service reads a page once (ADR-0009) and `LIBRARIAN_TESSERACT` / `LIBRARIAN_TESSDATA` are gone from the code, from `.env` and from `/etc/librarian/librarian.env`.
 - Service user `librarian` (system, nologin); data root `/var/lib/librarian`; dev data root `~/librarian-dev` (absent on 2026-12-05).
 - Python 3.12 without `python3-venv`; `uv` in `~/.local/bin` makes the bench venv (`tools/ocrbench/.venv`, gitignored).
 - The bench cache and the hand-made reference of the October bake-off stayed on the former Windows dev machine; nothing of them is on the server (checked 2026-12-05).
@@ -48,7 +48,7 @@ Update whenever a new tool, credential, or host-specific quirk is learned.
 ### Server
 
 ```
-set -a; . ./.env; set +a      # LIBRARIAN_HOME, ROUTER_URL, ROUTER_TOKEN, tesseract paths
+set -a; . ./.env; set +a      # LIBRARIAN_HOME, ROUTER_URL, ROUTER_TOKEN
 go build ./... && go vet ./... && gofmt -l . && go test ./... && go test -race ./...
 go build -o bin/librarian ./cmd/librarian
 bin/librarian ingest --account sergey <folder>
@@ -67,7 +67,6 @@ go build -o $LOCALAPPDATA/librarian/bin/librarian.exe ./cmd/librarian
 LIBRARIAN_HOME=$LOCALAPPDATA/librarian/home librarian ingest --account sergey <folder>
 set -a; . ./.env; set +a      # ROUTER_URL, ROUTER_TOKEN
 LIBRARIAN_POPPLER_DIR=<poppler bin> librarian extract --account sergey [--dry-run] --workers 6
-LIBRARIAN_TESSERACT=$LOCALAPPDATA/Programs/Tesseract-OCR/tesseract.exe LIBRARIAN_TESSDATA=$LOCALAPPDATA/librarian/tessdata librarian verify --account sergey --workers 6
 ```
 
 ## Host-specific quirks
@@ -78,7 +77,7 @@ LIBRARIAN_TESSERACT=$LOCALAPPDATA/Programs/Tesseract-OCR/tesseract.exe LIBRARIAN
 - Mail: Postfix (`myhostname = mail.wildcar.ru`, `home_mailbox = mail/`) takes the service's letters on 127.0.0.1:25 without a login; outbound port 25 is open. OpenDKIM (2026-10-22) signs everything Postfix sends for `wildcar.ru`, selector `mail`, key `/etc/opendkim/keys/wildcar.ru/`, socket `inet:8891@localhost`, `milter_default_action = accept` (mail flows unsigned if it is down); backups `main.cf.bak-2026-10-22`, `opendkim.conf.bak-2026-10-22`. DNS at masterhost (owner): SPF, DKIM `mail._domainkey`, DMARC, MX and an A record for `mail.wildcar.ru` (it had none) are published since 2026-10-22, MX too (Port25 check: SPF pass, DKIM pass, iprev fail). Mail to mail.ru is accepted. Gmail sees the sender as 38.135.53.21 (Cogent, US): the home router 192.168.1.1 sends Google traffic through a VPN (path MTU 1324); the host itself diverts nothing. That exit is the owner's server at just.hosting: PTR `38.135.53.21 → out.wildcar.ru`, A `out.wildcar.ru`, SPF lists both IPs (2026-10-22); Gmail accepts since. Mail to other domains still leaves from 95.165.109.250 without PTR, which mail.ru tolerates; routing all port 25 through that exit (or a relay there) would make it one IP. The address is MGTS PPPoE (AS25513): PTR only through MGTS; Gmail rejects mail without it. `dmarc@wildcar.ru` is an alias of root. Local test: bind `postmaster@wildcar.ru`, the letter lands in `/root/mail/new/`; unbind afterwards. Check: `opendkim-testkey -d wildcar.ru -s mail -vvv`. The service's letters go from `library@iishu.ru` since 2026-12-05: OpenDKIM signs `iishu.ru` too (selector `mail`, key `/etc/opendkim/keys/iishu.ru/`), the zone has SPF with both IPs, DKIM, DMARC `p=none` and MX `mail.wildcar.ru`; checked by a local letter (signature `d=iishu.ru`, the key matches DNS), not by a letter to an outside mailbox. `library@iishu.ru` is not a mailbox (`/etc/postfix/virtual` has support, postmaster, abuse): a reply to a login letter bounces, as it did for `library@wildcar.ru`. Env backup before the move: `librarian.env.bak-2026-12-05-domain`.
 - The web registry `/var/lib/librarian/service.sqlite` must stay 0600 (e-mails); the unit sets `UMask=0077`.
 - Apache must not preserve the Host header for the MCP proxy: the Go MCP SDK rejects non-loopback Host on a loopback listener (403 «invalid Host header»).
-- Ubuntu's tesseract is built with OpenMP: parallel processes starve each other (5 pages: over 3 min instead of 24 s). `pages.Tesseract.Read` sets `OMP_THREAD_LIMIT=1`; do the same when running tesseract by hand in parallel.
+- Ubuntu's tesseract is built with OpenMP: parallel processes starve each other (5 pages: over 3 min instead of 24 s). Set `OMP_THREAD_LIMIT=1` when running tesseract in parallel (the bench).
 - The service user reads Nextcloud data only through ACLs: traverse (`--x`) on the parent folders and read-only `rX` (plus default ACL) on each source folder. Do not add `librarian` to `www-data`: that group can write all Nextcloud files.
 - Run the CLI as the service: `sudo -u librarian sh -c 'cd /var/lib/librarian; set -a; . /etc/librarian/librarian.env; set +a; exec /usr/local/bin/librarian "$@"' librarian <args>`; install with `go build -o bin/librarian ./cmd/librarian && sudo install -m 755 bin/librarian /usr/local/bin/`.
 

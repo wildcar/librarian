@@ -1,6 +1,6 @@
 # ADR-0002: OCR engine — vision model through the router, tesseract as a second reading
 
-**Status:** Accepted (2026-10-18; primary model changed 2026-10-19 to Gemini 4 Argon and 2026-12-05 to Gemini 4 Hydrogen at low reasoning effort, round 3); the second reading leaves the pipeline by ADR-0009 (2026-12-05)
+**Status:** Accepted (2026-10-18; primary model changed 2026-10-19 to Gemini 4 Argon and 2026-12-05 to Gemini 4 Hydrogen at low reasoning effort, round 3); the second reading left the pipeline on 2026-12-05 (ADR-0009): `internal/extract/check.go`, `librarian verify`, `extract --no-check` and the page flags described below are gone, tesseract stays in `tools/ocrbench`
 **Date:** 2026-10-18
 **Deciders:** wildcar
 **Scope:** extraction stage; `tools/ocrbench/`

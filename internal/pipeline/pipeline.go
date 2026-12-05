@@ -31,7 +31,6 @@ var ErrBusy = errors.New("the account is being processed by another run")
 // Tools are what the stages need besides the catalog.
 type Tools struct {
 	Poppler pages.Poppler
-	Checker extract.Reader // tesseract second reading; nil skips it
 	// Model opens the model router; the returned function closes it.
 	Model   func(ctx context.Context) (router.Chatter, func(), error)
 	Workers int
@@ -126,7 +125,7 @@ func Run(ctx context.Context, a *account.Account, c *catalog.Catalog, t Tools, p
 	}
 
 	progress("extract")
-	ex := &extract.Stage{Catalog: c, Poppler: t.Poppler, OCR: model, Checker: t.Checker}
+	ex := &extract.Stage{Catalog: c, Poppler: t.Poppler, OCR: model}
 	rep.Extract, err = ex.Run(ctx, extract.Options{Account: a.ID, Workers: workers})
 	if rep.Extract != nil {
 		rep.CostUSD += rep.Extract.CostUSD

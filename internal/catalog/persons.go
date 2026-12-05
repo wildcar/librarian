@@ -384,8 +384,8 @@ func (c *Catalog) Search(ctx context.Context, q SearchQuery) ([]Hit, int, error)
 	return out, total, nil
 }
 
-// DocReview says what the owner still has to check in a document: pages the
-// second reading doubted, a split the rules disputed, a person in the text
+// DocReview says what the owner still has to check in a document: a split
+// the rules disputed, a person in the text
 // other than the batch's, an assistant's refinement not yet confirmed, a
 // creation date the text did not confirm, failed summary checks.
 // The reasons name the kind of problem only, never the text that caused it,
@@ -405,7 +405,6 @@ func (c *Catalog) DocReview(ctx context.Context, docID string) ([]string, error)
 // What the owner can settle about a review item without editing the document.
 const (
 	FixSplit     = "split"     // the boundaries hold
-	FixPage      = "page"      // the page was read right
 	FixAssistant = "assistant" // accept or revert the assistant's refinements
 	FixSummary   = "summary"   // accept the summary, or have it made again
 )
@@ -416,36 +415,15 @@ const RedoReason = "резюме: делается заново"
 // ReviewItem is one open check of a document.
 type ReviewItem struct {
 	Text string
-	Fix  string // FixSplit, FixPage, FixAssistant; "" when settled by editing the document
-	Page int    // for FixPage: the page, counted from the document's first
+	Fix  string // FixSplit, FixAssistant, FixSummary; "" when settled by editing the document
 }
 
 // DocReviewItems is DocReview with what the owner can do about each item.
 func (c *Catalog) DocReviewItems(ctx context.Context, docID string) ([]ReviewItem, error) {
 	var out []ReviewItem
-	rows, err := c.db.QueryContext(ctx, `
-		SELECT p.page - d.first_page + 1 FROM documents d
-		JOIN pages p ON p.sha256 = d.sha256 AND p.page BETWEEN d.first_page AND d.last_page
-		WHERE d.id = ? AND p.flagged = 1 AND p.confirmed IS NULL ORDER BY p.page`, docID)
-	if err != nil {
-		return nil, fmt.Errorf("review %s: %w", docID, err)
-	}
-	for rows.Next() {
-		var n int
-		if err := rows.Scan(&n); err != nil {
-			rows.Close()
-			return nil, fmt.Errorf("review %s: %w", docID, err)
-		}
-		out = append(out, ReviewItem{Text: fmt.Sprintf("распознавание: страница %d прочитана с сомнениями", n), Fix: FixPage, Page: n})
-	}
-	rows.Close()
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-
 	var split, status, flags sql.NullString
 	var redo sql.NullBool
-	err = c.db.QueryRowContext(ctx, `
+	err := c.db.QueryRowContext(ctx, `
 		SELECT CASE WHEN s.confirmed IS NULL THEN s.status END,
 		  CASE WHEN t.summary_confirmed IS NULL THEN t.status END, t.flags, t.redo FROM documents d
 		LEFT JOIN split s ON s.sha256 = d.sha256

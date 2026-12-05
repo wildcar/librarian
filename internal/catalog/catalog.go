@@ -64,7 +64,9 @@ var schema = []string{
 		error   TEXT,
 		updated TEXT NOT NULL
 	);`,
-	// 3: the second, independent reading of OCR pages (ADR-0002).
+	// 3: the second, independent reading of OCR pages (ADR-0002). Retired by
+	// ADR-0009: the columns of 3 and 4 and pages.confirmed of 19 stay in old
+	// catalogs, nothing reads or writes them.
 	`ALTER TABLE pages ADD COLUMN check_engine  TEXT;     -- tesseract; NULL = not checked yet
 	ALTER TABLE pages ADD COLUMN check_text    TEXT;
 	ALTER TABLE pages ADD COLUMN check_words   INTEGER;  -- confident words of the second reading
@@ -241,7 +243,7 @@ var schema = []string{
 	// 18: standard names for diagnostic specialties; a guess stays out of the
 	// title. Every document is described again.
 	`UPDATE texts SET title = NULL;`,
-	// 19: the owner confirmed a disputed split or a doubted page reading;
+	// 19: the owner confirmed a disputed split (or, until ADR-0009, a doubted page reading);
 	// a new split or reading clears it.
 	`ALTER TABLE split ADD COLUMN confirmed TEXT;
 	ALTER TABLE pages ADD COLUMN confirmed TEXT;`,

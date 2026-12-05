@@ -4,7 +4,6 @@ import (
 	"context"
 	"net/http"
 	"net/url"
-	"strconv"
 	"strings"
 
 	"github.com/wildcar/librarian/internal/catalog"
@@ -59,11 +58,7 @@ func (s *Server) inbox(w http.ResponseWriter, r *http.Request, v viewer) {
 		if len(reasons) == 0 {
 			continue
 		}
-		item := inboxDoc{ShelfDoc: d}
-		if item.Reasons, err = reviewRows(ctx, v.Cat, d.ID, reasons); err != nil {
-			s.fail(w, err)
-			return
-		}
+		item := inboxDoc{ShelfDoc: d, Reasons: reviewRows(d.ID, reasons)}
 		if item.Assisted, err = assisted(ctx, v.Cat, d.ID, reasons); err != nil {
 			s.fail(w, err)
 			return
@@ -121,14 +116,11 @@ type reviewRow struct {
 	catalog.ReviewItem
 	DocID    string
 	Back     string // where the buttons return
-	PageLink string // for a doubted page: the original at that page
 	EditLink string // for a person or date reason: the form on the document page
 }
 
-func reviewRows(ctx context.Context, cat *catalog.Catalog, docID string, items []catalog.ReviewItem) ([]reviewRow, error) {
+func reviewRows(docID string, items []catalog.ReviewItem) []reviewRow {
 	out := make([]reviewRow, len(items))
-	var d catalog.Document
-	ctype := ""
 	for i, it := range items {
 		out[i] = reviewRow{ReviewItem: it, DocID: docID, Back: "/doc/" + docID}
 		switch reasonKind(it.Text) {
@@ -137,24 +129,8 @@ func reviewRows(ctx context.Context, cat *catalog.Catalog, docID string, items [
 		case "дата":
 			out[i].EditLink = "/doc/" + docID + "?edit=date#date"
 		}
-		if it.Fix != catalog.FixPage {
-			continue
-		}
-		if ctype == "" {
-			var err error
-			if d, _, err = cat.GetDocument(ctx, docID); err != nil {
-				return nil, err
-			}
-			if ctype, err = cat.OriginalMIME(ctx, d.SHA256); err != nil {
-				return nil, err
-			}
-		}
-		out[i].PageLink = "/doc/" + docID + "/file"
-		if ctype == "application/pdf" {
-			out[i].PageLink += "#page=" + strconv.Itoa(d.FirstPage+it.Page-1)
-		}
 	}
-	return out, nil
+	return out
 }
 
 // assisted names the assistant behind the latest refinement and the user's
@@ -187,7 +163,7 @@ func assisted(ctx context.Context, cat *catalog.Catalog, docID string, reasons [
 }
 
 // settle is a button of the inbox or the document page: the owner confirms
-// a disputed split, a doubted page or a flagged summary, has the summary
+// a disputed split or a flagged summary, has the summary
 // made again, or accepts or reverts an assistant's refinements. It returns to the page the button was on.
 func (s *Server) settle(w http.ResponseWriter, r *http.Request, v viewer) {
 	ctx, id, now := r.Context(), r.PathValue("id"), s.cfg.Now()
@@ -200,13 +176,6 @@ func (s *Server) settle(w http.ResponseWriter, r *http.Request, v viewer) {
 	switch r.FormValue("fix") {
 	case catalog.FixSplit:
 		err = v.Cat.ConfirmSplit(ctx, id, now)
-	case catalog.FixPage:
-		page, perr := strconv.Atoi(r.FormValue("page"))
-		if perr != nil || page < 1 {
-			http.Error(w, "нет номера страницы", http.StatusBadRequest)
-			return
-		}
-		err = v.Cat.ConfirmPage(ctx, id, page, now)
 	case catalog.FixSummary:
 		if r.FormValue("redo") != "" {
 			err = v.Cat.RedoTexts(ctx, id)

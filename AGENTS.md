@@ -174,13 +174,13 @@ go vet ./... && gofmt -l .         # lint (gofmt must print nothing)
 Map of the codebase so an agent knows where things live.
 
 ```
-cmd/librarian/      CLI: account create, ingest, dupes, stats, extract, verify, split, docs, digest, show, person, index, token, serve, text
+cmd/librarian/      CLI: account create, ingest, dupes, stats, extract, split, docs, digest, show, person, index, token, serve, text
 internal/account/   per-account storage root; the only place that builds account paths
 internal/catalog/   per-account SQLite catalog: originals, sources, intake runs
 internal/intake/    folder intake: walk, skip non-documents, sha256, MIME, unchanged detection
-internal/pages/     poppler (pdftotext, pdftoppm), tesseract, image preparation for OCR
+internal/pages/     poppler (pdftotext, pdftoppm), image preparation for OCR
 internal/router/    MCP client for model-router-mcp (the only way to reach models)
-internal/extract/   verbatim page text: PDF text layer or OCR through the router, tesseract check
+internal/extract/   verbatim page text: PDF text layer or OCR through the router, one reading (ADR-0009)
 internal/split/     cutting originals into documents: model call + calibrated rules
 internal/layers/    essential text and de-identified summary per document, with checks
 internal/index/     document dates, full-text index, person links (no model calls)

@@ -14,8 +14,7 @@
 //	librarian [--home DIR] doc     confirm|revert --account <id> <document id>
 //	librarian [--home DIR] dupes   --account <id>
 //	librarian [--home DIR] stats   --account <id>
-//	librarian [--home DIR] extract --account <id> [--limit N] [--workers N] [--model ID] [--dry-run] [--no-check]
-//	librarian [--home DIR] verify  --account <id> [--limit N] [--workers N]
+//	librarian [--home DIR] extract --account <id> [--limit N] [--workers N] [--model ID] [--dry-run]
 //	librarian [--home DIR] split   --account <id> [--limit N] [--model ID]
 //	librarian [--home DIR] docs    --account <id> [<sha256 prefix>]
 //	librarian [--home DIR] digest  --account <id> [--limit N] [--workers N] [--model ID]
@@ -23,7 +22,7 @@
 //	librarian [--home DIR] show    --account <id> [--layer summary|essential|verbatim] <document id>
 //	librarian [--home DIR] person  add|list --account <id> [--code --name --label --alias --birth]
 //	librarian [--home DIR] index   --account <id>
-//	librarian [--home DIR] run     --account <id> [--workers N] [--no-check] [--dry-run]
+//	librarian [--home DIR] run     --account <id> [--workers N] [--dry-run]
 //	librarian [--home DIR] token   create --account <id>
 //	librarian [--home DIR] serve   [--addr 127.0.0.1:8090]
 //	librarian [--home DIR] text    --account <id> <sha256 prefix>
@@ -34,9 +33,7 @@
 //
 // The data root is --home or LIBRARIAN_HOME; every account lives in its own
 // directory under it. extract reads ROUTER_URL and ROUTER_TOKEN for the
-// model router, and LIBRARIAN_POPPLER_DIR when poppler is not on PATH;
-// extract and verify read LIBRARIAN_TESSERACT and LIBRARIAN_TESSDATA for the
-// tesseract second reading.
+// model router, and LIBRARIAN_POPPLER_DIR when poppler is not on PATH.
 package main
 
 import (
@@ -87,8 +84,7 @@ const usage = `usage:
   librarian [--home DIR] doc confirm|revert --account <id> <document id>
   librarian [--home DIR] dupes  --account <id>
   librarian [--home DIR] stats  --account <id>
-  librarian [--home DIR] extract --account <id> [--limit N] [--workers N] [--model ID] [--dry-run] [--no-check]
-  librarian [--home DIR] verify --account <id> [--limit N] [--workers N]
+  librarian [--home DIR] extract --account <id> [--limit N] [--workers N] [--model ID] [--dry-run]
   librarian [--home DIR] split  --account <id> [--limit N] [--model ID]
   librarian [--home DIR] docs   --account <id> [<sha256 prefix>]
   librarian [--home DIR] digest --account <id> [--limit N] [--workers N] [--model ID]
@@ -97,7 +93,7 @@ const usage = `usage:
   librarian [--home DIR] person add  --account <id> --code C --name "..." [--label L] [--alias A]... [--birth YYYY-MM-DD]
   librarian [--home DIR] person list --account <id>
   librarian [--home DIR] index  --account <id>
-  librarian [--home DIR] run    --account <id> [--workers N] [--no-check] [--dry-run]
+  librarian [--home DIR] run    --account <id> [--workers N] [--dry-run]
   librarian [--home DIR] token create --account <id>
   librarian [--home DIR] serve  [--addr 127.0.0.1:8090]
   librarian [--home DIR] text   --account <id> <sha256 prefix>
@@ -169,7 +165,7 @@ func run(ctx context.Context, args []string, out io.Writer) error {
 		return serve(ctx, *home, *addr, out)
 	case "token", "person", "index", "batch", "doc":
 		return accountAdmin(ctx, *home, cmd, rest, out)
-	case "ingest", "dupes", "stats", "extract", "verify", "text", "split", "docs", "digest", "date", "show", "run":
+	case "ingest", "dupes", "stats", "extract", "text", "split", "docs", "digest", "date", "show", "run":
 		fs := flag.NewFlagSet(cmd, flag.ContinueOnError)
 		fs.SetOutput(io.Discard)
 		id := fs.String("account", "", "account id")
@@ -177,7 +173,6 @@ func run(ctx context.Context, args []string, out io.Writer) error {
 		limit := fs.Int("limit", 0, "extract: originals per run, 0 = all pending")
 		model := fs.String("model", extract.DefaultModel, "extract: OCR model id")
 		dryRun := fs.Bool("dry-run", false, "extract: count pages and estimate cost only")
-		noCheck := fs.Bool("no-check", false, "extract: skip the tesseract second reading")
 		layer := fs.String("layer", "summary", "show: summary | essential | verbatim")
 		batchLabel := fs.String("batch-label", "", "ingest: a name for the batch")
 		var labels batchFlags
@@ -253,11 +248,6 @@ func run(ctx context.Context, args []string, out io.Writer) error {
 				return err
 			}
 			report.Extraction(out, x)
-			fl, err := c.FlaggedPages(ctx)
-			if err != nil {
-				return err
-			}
-			report.FlaggedPages(out, fl)
 			bs, nd, notes, err := c.SplitSummary(ctx)
 			if err != nil {
 				return err
@@ -354,21 +344,8 @@ func run(ctx context.Context, args []string, out io.Writer) error {
 				return err
 			}
 			report.Documents(out, d)
-		case "verify":
-			st, err := stage(ctx, c, true)
-			if err != nil {
-				return err
-			}
-			rep, err := st.Verify(ctx, extract.Options{Account: a.ID, Workers: *workers, Limit: *limit})
-			if rep != nil {
-				report.VerifyRun(out, rep)
-				if fl, ferr := c.FlaggedPages(ctx); ferr == nil {
-					report.FlaggedPages(out, fl)
-				}
-			}
-			return err
 		case "extract":
-			st, err := stage(ctx, c, !*noCheck && !*dryRun)
+			st, err := stage(c)
 			if err != nil {
 				return err
 			}
@@ -388,7 +365,7 @@ func run(ctx context.Context, args []string, out io.Writer) error {
 			}
 			return err
 		case "run":
-			t, err := pipelineTools(ctx, *workers, !*noCheck)
+			t, err := pipelineTools(*workers)
 			if err != nil {
 				return err
 			}
@@ -481,7 +458,7 @@ func serve(ctx context.Context, home, addr string, out io.Writer) error {
 	}
 	// Uploads are processed in the background when the router is configured.
 	var worker *pipeline.Worker
-	if tools, err := pipelineTools(ctx, 6, os.Getenv("LIBRARIAN_TESSERACT") != ""); err != nil {
+	if tools, err := pipelineTools(6); err != nil {
 		fmt.Fprintf(out, "Фоновая обработка выключена: %v\n", err)
 	} else {
 		limit := 1.0
@@ -967,21 +944,12 @@ func accountAdmin(ctx context.Context, home, cmd string, rest []string, out io.W
 	return nil
 }
 
-// stage builds the extraction stage from the environment: poppler always,
-// tesseract when the second reading is wanted.
-// pipelineTools are the stages' tools from the environment: poppler,
-// tesseract (unless off) and the model router.
-func pipelineTools(ctx context.Context, workers int, withCheck bool) (pipeline.Tools, error) {
+// pipelineTools are the stages' tools from the environment: poppler and the
+// model router.
+func pipelineTools(workers int) (pipeline.Tools, error) {
 	t := pipeline.Tools{Poppler: pages.Poppler{Dir: os.Getenv("LIBRARIAN_POPPLER_DIR")}, Workers: workers}
 	if err := t.Poppler.Check(); err != nil {
 		return t, err
-	}
-	if withCheck {
-		ts := pages.Tesseract{Exe: os.Getenv("LIBRARIAN_TESSERACT"), Tessdata: os.Getenv("LIBRARIAN_TESSDATA")}
-		if err := ts.Check(ctx); err != nil {
-			return t, fmt.Errorf("%w (or pass --no-check)", err)
-		}
-		t.Checker = ts
 	}
 	url, token := os.Getenv("ROUTER_URL"), os.Getenv("ROUTER_TOKEN")
 	if url == "" || token == "" {
@@ -997,20 +965,13 @@ func pipelineTools(ctx context.Context, workers int, withCheck bool) (pipeline.T
 	return t, nil
 }
 
-func stage(ctx context.Context, c *catalog.Catalog, withCheck bool) (*extract.Stage, error) {
+// stage builds the extraction stage from the environment.
+func stage(c *catalog.Catalog) (*extract.Stage, error) {
 	pop := pages.Poppler{Dir: os.Getenv("LIBRARIAN_POPPLER_DIR")}
 	if err := pop.Check(); err != nil {
 		return nil, err
 	}
-	st := &extract.Stage{Catalog: c, Poppler: pop}
-	if withCheck {
-		t := pages.Tesseract{Exe: os.Getenv("LIBRARIAN_TESSERACT"), Tessdata: os.Getenv("LIBRARIAN_TESSDATA")}
-		if err := t.Check(ctx); err != nil {
-			return nil, fmt.Errorf("%w (or run extract with --no-check)", err)
-		}
-		st.Checker = t
-	}
-	return st, nil
+	return &extract.Stage{Catalog: c, Poppler: pop}, nil
 }
 
 // dialRouter connects to the router as the site in LIBRARIAN_PUBLIC_URL, so

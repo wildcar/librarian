@@ -4,6 +4,12 @@ Newest first. Each entry ≤5 lines using the format defined in `AGENTS.md`.
 
 ---
 
+## 2026-12-05 · The tesseract second reading removed
+- What: `internal/extract/check.go`, `pages.Tesseract`, `Stage.Verify`, `librarian verify`, `--no-check`, the page flag in `review`, «Прочитано верно» in the web and the catalog calls behind them are gone; a page is read once.
+- Why: ADR-0009 point 6, owner's go-ahead: no flag on 156 sample pages, 4 s of CPU a page, false flags expected on phone photos. Old catalogs keep the `check_*`, `flagged`, `pages.confirmed` columns unused (no destructive migration without a backup).
+- Files: internal/{extract,catalog,pages,pipeline,report,web,mcpserver}/*, cmd/librarian/main.go, AGENTS/{SPEC,STATE,MEMORY,ENV}.md, AGENTS.md, README.md, docs/adr/000{2,9}-*.md
+- Next: store (copy folder files, cut PDFs, delete in the web).
+
 ## 2026-12-05 · The service moved to lib.iishu.ru
 - What: certificate and Apache vhost for `lib.iishu.ru`, `LIBRARIAN_PUBLIC_URL=https://lib.iishu.ru`, `MAIL_FROM=library@iishu.ru`; the vhost `lib.wildcar.ru` switched off without a redirect, its file and certificate deleted.
 - Why: owner's decision; the router project `librarian` already names this site.
@@ -183,15 +189,3 @@ Newest first. Each entry ≤5 lines using the format defined in `AGENTS.md`.
 - Why: 8 of 68 sample documents could not be linked from their text; the owner wants to say whose a batch is and give it characteristics instead of smarter name rules.
 - Files: docs/adr/0006-batches-and-characteristics.md, internal/catalog/batches.go, internal/catalog/catalog.go, internal/catalog/persons.go, internal/index/*, internal/intake/intake.go, internal/mcpserver/*, internal/report/report.go, cmd/librarian/main.go
 - Next: manual per-document links and characteristics; `add_document` uploads as batches; one pipeline command.
-
-## 2026-10-21 · Date next to a signature is the document's date
-- What: dating prompt rule (pipeline 3) and the year restored from the quote for a --MM-DD answer (pipeline 4); sample 64 of 68 dated by quote.
-- Why: owner looked at two consultation forms left undated: the handwritten date beside the signature is the conclusion date.
-- Files: internal/dating/dating.go, internal/dating/dating_test.go, AGENTS/SPEC.md, AGENTS/MEMORY.md
-- Next: open characteristics and tags; one command for the whole pipeline.
-
-## 2026-10-21 · Document date is the creation date, confirmed by a quote
-- What: `librarian date` (internal/dating): a model names the creation date, a quote and its basis; the quote must hold the date; partial dates kept; index uses it, the summary only as a fallback; MCP returns date_partial, date_source, a review reason for rejected dates.
-- Why: a referral or report with two dates in the summary's first sentence stayed undated; owner: the creation date is the main date.
-- Files: internal/dating/*, internal/catalog/dates.go, internal/catalog/catalog.go, internal/catalog/persons.go, internal/index/index.go, internal/mcpserver/server.go, internal/report/report.go, cmd/librarian/main.go, AGENTS/SPEC.md
-- Next: open characteristics and tags; one command for the whole pipeline.

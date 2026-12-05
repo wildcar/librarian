@@ -1,6 +1,6 @@
 # ADR-0009: Interactive intake for assistants, one reading, search by meaning
 
-**Status:** Accepted (2026-12-05; nothing of it is built yet)
+**Status:** Accepted (2026-12-05); built so far: point 6 (one reading, 2026-12-05) and the model bench of point 7 on scans
 **Date:** 2026-12-05
 **Deciders:** wildcar
 **Scope:** MCP `add_document`, the worker queue, extraction (ADR-0002), search, a shared embedding service on `homesrv`; the document subsystem of the neighbouring repository `agentish` («ИИшечка»)

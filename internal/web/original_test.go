@@ -57,10 +57,7 @@ func scanned(t *testing.T, home, id string) (string, string) {
 			t.Fatal(err)
 		}
 	}
-	// The second reading doubts page 2; an assistant refined the second document.
-	if err := c.SaveCheck(ctx, sha, 2, catalog.PageCheck{Engine: "tesseract", Words: 10, Matched: 5, Flagged: true}); err != nil {
-		t.Fatal(err)
-	}
+	// An assistant refined the second document.
 	if _, err := index.Run(ctx, c, now); err != nil {
 		t.Fatal(err)
 	}
@@ -93,7 +90,7 @@ func TestOriginalAndInbox(t *testing.T) {
 	// offers a button for every check the owner can settle.
 	code, _, page := b.do("GET", "/doc/"+second, nil)
 	for _, want := range []string{`/doc/` + second + `/file?n=0#page=2"`, "файл откроется на странице 2", "Границы верны",
-		"Прочитано верно", `/file#page=2"`, "Принять", "Отменить", "правка: Claude: «это для бассейна»", "тема: бассейн"} {
+		"Принять", "Отменить", "правка: Claude: «это для бассейна»", "тема: бассейн"} {
 		if code != 200 || !strings.Contains(page, want) {
 			t.Errorf("document %d: no %q in %s", code, want, page)
 		}
@@ -129,8 +126,8 @@ func TestOriginalAndInbox(t *testing.T) {
 		t.Errorf("unknown kind shows everything: %s", page)
 	}
 
-	// The buttons: the split holds for both documents of the file, the page
-	// was read right, the assistant's refinement is reverted.
+	// The buttons: the split holds for both documents of the file, the
+	// assistant's refinement is reverted; a foreign return address is dropped.
 	settle := func(form url.Values, origin string) (int, string) {
 		code, loc, _ := b.do("POST", "/doc/"+second+"/settle", form, "Origin", origin)
 		return code, loc
@@ -141,8 +138,8 @@ func TestOriginalAndInbox(t *testing.T) {
 	if code, loc := settle(url.Values{"fix": {"split"}, "back": {"/inbox?kind=разбивка"}}, ts.URL); code != http.StatusSeeOther || !strings.HasPrefix(loc, "/inbox?kind=%d1%80") {
 		t.Errorf("split: %d %q", code, loc)
 	}
-	if code, loc := settle(url.Values{"fix": {"page"}, "page": {"1"}, "back": {"//evil.example/"}}, ts.URL); code != http.StatusSeeOther || loc != "/doc/"+second {
-		t.Errorf("page: %d %q", code, loc)
+	if code, loc := settle(url.Values{"fix": {"split"}, "back": {"//evil.example/"}}, ts.URL); code != http.StatusSeeOther || loc != "/doc/"+second {
+		t.Errorf("foreign back: %d %q", code, loc)
 	}
 	settle(url.Values{"fix": {"assistant"}, "revert": {"1"}}, ts.URL)
 	if code, _ := settle(url.Values{"fix": {"nonsense"}}, ts.URL); code != http.StatusBadRequest {
@@ -152,7 +149,7 @@ func TestOriginalAndInbox(t *testing.T) {
 		t.Errorf("another account's document: %d", code)
 	}
 	_, _, page = b.do("GET", "/inbox", nil)
-	for _, gone := range []string{"разбивка", "распознавание", "правка ассистента"} {
+	for _, gone := range []string{"разбивка", "правка ассистента"} {
 		if strings.Contains(page, gone) {
 			t.Errorf("%s still in the inbox: %s", gone, page)
 		}

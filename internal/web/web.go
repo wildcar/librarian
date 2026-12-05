@@ -567,10 +567,7 @@ func (s *Server) showDocument(w http.ResponseWriter, r *http.Request, v viewer, 
 	for _, it := range items {
 		p.Redo = p.Redo || it.Text == catalog.RedoReason
 	}
-	if p.Review, err = reviewRows(ctx, v.Cat, id, items); err != nil {
-		s.fail(w, err)
-		return
-	}
+	p.Review = reviewRows(id, items)
 	if p.Assisted, err = assisted(ctx, v.Cat, id, items); err != nil {
 		s.fail(w, err)
 		return

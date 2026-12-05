@@ -170,7 +170,7 @@ func TestServerIsolationAndTools(t *testing.T) {
 
 // addDoc adds a one-page document to an account's catalog; summary decides
 // the date, essential decides the person link (index.Run).
-func addDoc(t *testing.T, c *catalog.Catalog, sha, summary, essential string, tx catalog.Texts, flagPage bool) string {
+func addDoc(t *testing.T, c *catalog.Catalog, sha, summary, essential string, tx catalog.Texts) string {
 	t.Helper()
 	ctx := context.Background()
 	now := time.Now()
@@ -179,11 +179,6 @@ func addDoc(t *testing.T, c *catalog.Catalog, sha, summary, essential string, tx
 	}
 	if err := c.SavePage(ctx, catalog.Page{SHA256: sha, Page: 1, Method: "ocr", Engine: "t", Text: essential, Pipeline: 1}, now); err != nil {
 		t.Fatal(err)
-	}
-	if flagPage {
-		if err := c.SaveCheck(ctx, sha, 1, catalog.PageCheck{Engine: "tesseract", Flagged: true}); err != nil {
-			t.Fatal(err)
-		}
 	}
 	if err := c.SaveSplit(ctx, catalog.SplitResult{SHA256: sha, Status: catalog.SplitDone, Method: "single", Engine: "-", Pipeline: 1, Starts: []int{1}, Pages: 1}, now); err != nil {
 		t.Fatal(err)
@@ -221,9 +216,9 @@ func TestSearchPagingMissingAndReview(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	newer := addDoc(t, c, strings.Repeat("2", 64), "Направление от 12.09.2023 на МРТ.", "Пациент: Иванов Петр Сергеевич\nМРТ.", catalog.Texts{}, false)
+	newer := addDoc(t, c, strings.Repeat("2", 64), "Направление от 12.09.2023 на МРТ.", "Пациент: Иванов Петр Сергеевич\nМРТ.", catalog.Texts{})
 	bare := addDoc(t, c, strings.Repeat("3", 64), "Фотография инструкции к чайнику.", "Чайник. Сидоров.",
-		catalog.Texts{Status: catalog.TextsFlagged, Flags: "утечка «Сидоров»; нет в тексте «28»"}, true)
+		catalog.Texts{Status: catalog.TextsFlagged, Flags: "утечка «Сидоров»; нет в тексте «28»"})
 	if _, err := index.Run(context.Background(), c, time.Now()); err != nil {
 		t.Fatal(err)
 	}
@@ -272,7 +267,7 @@ func TestSearchPagingMissingAndReview(t *testing.T) {
 	// Review names the kind of problem and never the leaked word itself.
 	got, _ := call(t, s, "get_document", map[string]any{"id": bare})
 	gb, _ := json.Marshal(got["review"])
-	for _, want := range []string{"распознавание: страница 1", "возможны персональные данные", "которых нет в документе"} {
+	for _, want := range []string{"возможны персональные данные", "которых нет в документе"} {
 		if !strings.Contains(string(gb), want) {
 			t.Errorf("review lacks %q: %s", want, gb)
 		}
