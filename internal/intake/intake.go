@@ -213,12 +213,21 @@ func Folder(ctx context.Context, cat *catalog.Catalog, store, root string, worke
 	}()
 
 	now := time.Now()
+	deleted := 0
 	for r := range results {
 		if r.err != nil {
 			rep.Errors = append(rep.Errors, fmt.Sprintf("%s: %v", r.path, r.err))
 			continue
 		}
 		rep.Hashed++
+		// A file the owner deleted from the library stays deleted while it
+		// lies in the folder; only sending it by hand brings it back.
+		if gone, err := cat.Removed(ctx, r.sha); err != nil {
+			return nil, err
+		} else if gone {
+			deleted++
+			continue
+		}
 		isNew, err := cat.RecordSeen(ctx, catalog.Seen{
 			URI: r.uri, SHA256: r.sha, Size: r.info.Size(), MTime: r.info.ModTime(),
 			MIME: r.mime, ExtMIME: ExtMIME(r.path), At: now,
@@ -244,6 +253,9 @@ func Folder(ctx context.Context, cat *catalog.Catalog, store, root string, worke
 		return nil, fmt.Errorf("intake %s: %w", root, err)
 	}
 	rep.Files, rep.Skipped = w.files, w.skipped
+	if deleted > 0 {
+		rep.Skipped["deleted by the owner"] += deleted
+	}
 	rep.Errors = append(w.errors, rep.Errors...)
 	for _, uri := range w.unchanged {
 		if err := cat.TouchSource(ctx, uri, now); err != nil {

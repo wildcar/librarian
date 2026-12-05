@@ -49,6 +49,13 @@
 {{if .D.Verbatim}}<details><summary><h2 style="display:inline">Дословный текст</h2></summary>
 {{range .D.Verbatim}}<div class="page"><span class="muted">страница {{.Page}}</span><pre>{{.Text}}</pre></div>{{end}}
 </details>{{end}}
+<details style="margin-top:24px"><summary class="muted">Удалить документ</summary>
+<div class="form">
+{{if .D.Siblings}}<p>Удалятся сам документ, его тексты, дата, характеристики и вырезанный PDF. Файл, из которого он вырезан, останется в библиотеке: в нём есть ещё документы ({{.D.Siblings}}), и страницы этого документа в нём сохранятся.</p>
+{{else}}<p>Удалятся документ, его тексты, дата, характеристики и файл из хранилища библиотеки.{{if .D.InFolder}} Файл в папке на сервере библиотека не трогает; при следующем приёме этой папки он не вернётся.{{end}}</p>{{end}}
+<p>Отменить удаление нельзя. Вернуть документ можно, только загрузив файл заново.</p>
+<form method="post" action="/doc/{{.D.ID}}/delete"><input type="hidden" name="sure" value="1"><button class="small">Удалить навсегда</button></form>
+</div></details>
 </div>
 </main>
 {{template "foot"}}

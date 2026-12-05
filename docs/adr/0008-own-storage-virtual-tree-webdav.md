@@ -1,6 +1,6 @@
 # ADR-0008: Own storage of originals, a virtual tree over WebDAV, one account per human
 
-**Status:** Accepted (2026-12-05; nothing of it is built yet)
+**Status:** Accepted (2026-12-05); built the same day: points 1 (folder files copied), 3 (PDF pieces) and 7 (deletion in the web); WebDAV and application passwords are not built
 **Date:** 2026-12-05
 **Deciders:** wildcar
 **Scope:** storage layout, intake (folders), splitting output, web interface, a new WebDAV endpoint, the data model of persons; amends ADR-0004 (persons, storage), ADR-0005 (the original layer), `docs/filing.md`
@@ -63,7 +63,9 @@ Nothing is shared between accounts and there is no delegated access for now.
 
 **7. The owner can delete a document in the web.** With own storage a file sent by mistake
 would otherwise stay forever. Deletion is the owner's act in the web interface only, not an
-MCP tool.
+MCP tool. As built: a document that shares its file with others goes alone and the file
+stays; the last document takes the original and the library's copy with it; a file in the
+owner's folder is never touched and does not come back from that folder.
 
 **8. Photos, when they come, are catalogued by reference.** Their home is the owner's
 cloud (unlimited photo storage of Yandex Disk); the library will not copy them. Not

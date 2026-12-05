@@ -123,6 +123,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /doc/{id}", s.authed(s.document))
 	mux.HandleFunc("GET /doc/{id}/file", s.authed(s.original))
 	mux.HandleFunc("POST /doc/{id}/settle", s.authed(s.settle))
+	mux.HandleFunc("POST /doc/{id}/delete", s.authed(s.deleteDoc))
 	mux.HandleFunc("POST /doc/{id}/persons", s.authed(s.editPersons))
 	mux.HandleFunc("POST /doc/{id}/date", s.authed(s.editDate))
 	mux.HandleFunc("POST /doc/{id}/attrs", s.authed(s.editAttrs))
@@ -481,6 +482,8 @@ type docPage struct {
 	Verbatim                             []catalog.Page
 	Files                                []catalog.SourceFile
 	Cut                                  bool // one of several documents of a PDF: it has a PDF of its own
+	Siblings                             int  // other documents cut from the same file
+	InFolder                             bool // the file also lies in a folder the library does not touch
 	Pages                                int
 	FirstPage                            int      // in the original, when it is not the first
 	FileLinks                            []string // per file: the original, a PDF at the document's page
@@ -592,6 +595,13 @@ func (s *Server) showDocument(w http.ResponseWriter, r *http.Request, v viewer, 
 	if p.Cut, err = v.Cat.IsCut(ctx, d); err != nil {
 		s.fail(w, err)
 		return
+	}
+	if p.Siblings, err = v.Cat.Siblings(ctx, d); err != nil {
+		s.fail(w, err)
+		return
+	}
+	for _, f := range p.Files {
+		p.InFolder = p.InFolder || (!f.Uploaded && !f.Missing)
 	}
 	for i := range p.Files {
 		p.FileLinks = append(p.FileLinks, fmt.Sprintf("/doc/%s/file?n=%d%s", id, i, anchor))

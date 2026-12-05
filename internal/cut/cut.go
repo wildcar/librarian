@@ -43,6 +43,18 @@ func Ensure(ctx context.Context, pop pages.Poppler, root string, d catalog.Docum
 	return out, nil
 }
 
+// Remove deletes the piece of a deleted document, or, when the original went
+// too, every piece of it.
+func Remove(root string, d catalog.Document, whole bool) error {
+	if whole {
+		return os.RemoveAll(dir(root, d.SHA256))
+	}
+	if err := os.Remove(Path(root, d)); err != nil && !os.IsNotExist(err) {
+		return err
+	}
+	return nil
+}
+
 // Source finds a present file of an original whose content still is the
 // original's; the library's own copy comes first.
 func Source(ctx context.Context, c *catalog.Catalog, sha string) (string, error) {

@@ -4,6 +4,12 @@ Newest first. Each entry ≤5 lines using the format defined in `AGENTS.md`.
 
 ---
 
+## 2026-12-05 · The owner deletes a document in the web
+- What: «Удалить документ» (`POST /doc/<id>/delete`, `catalog.DeleteDocument`, migration 25): a piece of a shared file goes alone and is remembered by its pages; the last document takes the original, the library's copy and the pieces; the content hash is remembered so a folder does not bring it back.
+- Why: ADR-0008 point 7. My choice, not discussed with the owner: per-document deletion with the file staying while it has other documents; the deleted pages remain inside that file.
+- Files: internal/catalog/{remove,catalog,documents}.go, internal/web/{delete,web}.go, templates/doc.html, internal/intake/intake.go, internal/cut/cut.go, AGENTS/SPEC.md, docs/adr/0008-*.md
+- Next: `add_document` that waits for the reading (ADR-0009); copy the sample folder of `sergey` by taking it again.
+
 ## 2026-12-05 · Each document of a multi-document PDF gets a PDF of its own
 - What: `internal/cut` and `pages.Poppler.Cut` (pdfseparate, pdfunite); pipeline stage `cut` after `split`; `/doc/<id>/file` serves the piece under `YYYY-MM-DD Title.pdf`, cutting on demand; «Открыть документ» on the document page.
 - Why: ADR-0008 point 3. Checked on a real 6-page scan: pages 2-3 make a 312 KB piece out of 1.47 MB.
@@ -189,15 +195,3 @@ Newest first. Each entry ≤5 lines using the format defined in `AGENTS.md`.
 - Files: internal/catalog/manual.go, internal/catalog/catalog.go, internal/catalog/persons.go, internal/catalog/batches.go, internal/index/index.go, internal/mcpserver/*, internal/report/report.go, cmd/librarian/main.go, docs/adr/0006-batches-and-characteristics.md
 - Fixes-on-the-fly: a jsonschema description starting with «ключ=…» made AddTool panic for every account; reworded, the test caught it.
 - Next: characteristics read by a model; `add_document` uploads as batches.
-
-## 2026-10-21 · Manual refinement of one document
-- What: `librarian doc set` (person link/unlink, characteristics add/rule out, date full/partial/none/clear) and `doc show` with provenance; index never re-derives what the owner ruled out; MCP date source «уточнена владельцем».
-- Why: owner: documents get refined later (date, person, outdated facts) and the refinement must hold.
-- Files: internal/catalog/manual.go, internal/catalog/catalog.go, internal/catalog/persons.go, internal/index/*, internal/report/report.go, internal/mcpserver/server.go, cmd/librarian/main.go, docs/adr/0006-batches-and-characteristics.md, AGENTS/SPEC.md
-- Next: refinements over MCP; characteristics read by a model.
-
-## 2026-10-21 · Batches: a person and characteristics for everything that came in together
-- What: ADR-0006; catalog batches (migration turns intake runs into batches), `ingest --person/--name/--attr/--batch-label`, `batch list|set`; index inherits batch persons and characteristics (manual > batch > rule, conflict → review); MCP attrs, batches, `attrs`/`batch` filters, `missing` for any key.
-- Why: 8 of 68 sample documents could not be linked from their text; the owner wants to say whose a batch is and give it characteristics instead of smarter name rules.
-- Files: docs/adr/0006-batches-and-characteristics.md, internal/catalog/batches.go, internal/catalog/catalog.go, internal/catalog/persons.go, internal/index/*, internal/intake/intake.go, internal/mcpserver/*, internal/report/report.go, cmd/librarian/main.go
-- Next: manual per-document links and characteristics; `add_document` uploads as batches; one pipeline command.

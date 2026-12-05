@@ -94,6 +94,13 @@ func (c *Catalog) SaveSplit(ctx context.Context, r SplitResult, at time.Time) er
 				return fmt.Errorf("save split %s: %w", r.SHA256[:12], err)
 			}
 		}
+		// Pages the owner deleted as a document do not come back as one.
+		_, err := tx.ExecContext(ctx, `DELETE FROM documents WHERE sha256 = ? AND EXISTS (
+			SELECT 1 FROM removed_documents r WHERE r.sha256 = documents.sha256
+			  AND documents.first_page >= r.first_page AND documents.last_page <= r.last_page)`, r.SHA256)
+		if err != nil {
+			return fmt.Errorf("save split %s: %w", r.SHA256[:12], err)
+		}
 	}
 	_, err = tx.ExecContext(ctx, `
 		INSERT INTO split (sha256, status, method, engine, cost_usd, disagreements, error, pipeline, updated)

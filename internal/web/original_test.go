@@ -16,6 +16,7 @@ import (
 	"github.com/wildcar/librarian/internal/account"
 	"github.com/wildcar/librarian/internal/catalog"
 	"github.com/wildcar/librarian/internal/index"
+	"github.com/wildcar/librarian/internal/intake"
 	"github.com/wildcar/librarian/internal/web"
 )
 
@@ -355,5 +356,104 @@ func TestFileName(t *testing.T) {
 		if got := web.FileName(c.date, c.partial, c.title, "abc-1", ".pdf"); got != c.want {
 			t.Errorf("FileName(%q, %q, %q) = %q, want %q", c.date, c.partial, c.title, got, c.want)
 		}
+	}
+}
+
+// The owner deletes documents in the web (ADR-0008): a piece of a file goes
+// alone and does not come back with a new split; the last document takes
+// the original with it, the library's copy too, never the owner's folder
+// file, and the folder does not bring it back.
+func TestDeleteDocument(t *testing.T) {
+	ctx, now := context.Background(), time.Now()
+	home := t.TempDir()
+	makeAccount(t, home, "acc", "Пациент: Евтушенко Борис Васильевич. ЭКГ")
+	file, second := scanned(t, home, "acc")
+	box := &outbox{}
+	ts, reg := service(t, home, box)
+	reg.SetEmail(ctx, "owner@example.org", "acc", now)
+	b := newBrowser(t, ts.URL)
+	b.do("POST", "/login", url.Values{"email": {"owner@example.org"}})
+	link := regexp.MustCompile(`/login/confirm\?t=([\w-]+)`).FindStringSubmatch(box.last())
+	b.do("POST", "/login/confirm", url.Values{"t": {link[1]}}, "Origin", ts.URL)
+
+	body, _ := os.ReadFile(file)
+	sum := sha256.Sum256(body)
+	sha := hex.EncodeToString(sum[:])
+	first := catalog.DocumentID(sha, 1)
+	a, _ := account.Open(home, "acc")
+	c, err := catalog.Open(a.CatalogPath())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+
+	if _, _, page := b.do("GET", "/doc/"+second, nil); !strings.Contains(page, "Удалить навсегда") || !strings.Contains(page, "ещё документы (1)") {
+		t.Errorf("document page offers no deletion: %s", page)
+	}
+	if code, _, _ := b.do("POST", "/doc/"+second+"/delete", url.Values{"sure": {"1"}}, "Origin", "https://evil.example"); code != http.StatusForbidden {
+		t.Errorf("foreign origin: %d", code)
+	}
+	if code, _, _ := b.do("POST", "/doc/"+second+"/delete", url.Values{}, "Origin", ts.URL); code != http.StatusBadRequest {
+		t.Errorf("unconfirmed deletion: %d", code)
+	}
+	code, _, page := b.do("POST", "/doc/"+second+"/delete", url.Values{"sure": {"1"}}, "Origin", ts.URL)
+	if code != 200 || !strings.Contains(page, "остаётся в библиотеке") {
+		t.Errorf("delete a piece: %d %s", code, page)
+	}
+	if code, _, _ := b.do("GET", "/doc/"+second, nil); code != http.StatusNotFound {
+		t.Errorf("deleted document still opens: %d", code)
+	}
+	if code, _, _ := b.do("GET", "/doc/"+first, nil); code != 200 {
+		t.Errorf("the other document of the file: %d", code)
+	}
+	if code, _, _ := b.do("POST", "/doc/"+second+"/delete", url.Values{"sure": {"1"}}, "Origin", ts.URL); code != http.StatusNotFound {
+		t.Errorf("deleting twice: %d", code)
+	}
+	// A new split of the file does not bring the deleted pages back.
+	if err := c.SaveSplit(ctx, catalog.SplitResult{SHA256: sha, Status: catalog.SplitDone, Method: "model", Engine: "-", Pipeline: 1, Starts: []int{1, 2}, Pages: 2}, now); err != nil {
+		t.Fatal(err)
+	}
+	if docs, err := c.Documents(ctx, sha); err != nil || len(docs) != 1 || docs[0].ID != first {
+		t.Errorf("documents after a new split: %+v, %v", docs, err)
+	}
+
+	// The last document takes the original with it; the folder file stays
+	// where it is and a new intake of the folder leaves it out.
+	code, _, page = b.do("POST", "/doc/"+first+"/delete", url.Values{"sure": {"1"}}, "Origin", ts.URL)
+	if code != 200 || !strings.Contains(page, "удалён из библиотеки") {
+		t.Errorf("delete the last document: %d %s", code, page)
+	}
+	if _, err := os.Stat(file); err != nil {
+		t.Errorf("the owner's folder file was touched: %v", err)
+	}
+	if gone, err := c.Removed(ctx, sha); err != nil || !gone {
+		t.Errorf("the original is not remembered as deleted: %v %v", gone, err)
+	}
+	rep, err := intake.Folder(ctx, c, a.Root(), filepath.Dir(file), 1)
+	if err != nil || rep.NewFiles != 0 || rep.Copied != 0 || rep.Skipped["deleted by the owner"] != 1 {
+		t.Errorf("the folder brought the deleted file back: %+v, %v", rep, err)
+	}
+
+	// A file the library holds itself is removed from the store, and
+	// sending it again by hand brings it back.
+	st, err := intake.Store(ctx, c, a.Root(), "справка.pdf", strings.NewReader("%PDF-1.4 uploaded"), 1<<20)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := c.SaveSplit(ctx, catalog.SplitResult{SHA256: st.SHA256, Status: catalog.SplitDone, Method: "single", Engine: "-", Pipeline: 1, Starts: []int{1}, Pages: 1}, now); err != nil {
+		t.Fatal(err)
+	}
+	kept, err := c.SourceFiles(ctx, st.SHA256)
+	if err != nil || len(kept) != 1 {
+		t.Fatal(kept, err)
+	}
+	if code, _, _ := b.do("POST", "/doc/"+catalog.DocumentID(st.SHA256, 1)+"/delete", url.Values{"sure": {"1"}}, "Origin", ts.URL); code != 200 {
+		t.Errorf("delete an uploaded document: %d", code)
+	}
+	if _, err := os.Stat(kept[0].File); !os.IsNotExist(err) {
+		t.Errorf("the library's copy is still in the store: %v", err)
+	}
+	if again, err := intake.Store(ctx, c, a.Root(), "справка.pdf", strings.NewReader("%PDF-1.4 uploaded"), 1<<20); err != nil || !again.New {
+		t.Errorf("sending the file again: %+v, %v", again, err)
 	}
 }

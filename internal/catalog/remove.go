@@ -1,0 +1,117 @@
+package catalog
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"time"
+)
+
+// Removal is what DeleteDocument took away.
+type Removal struct {
+	Document Document
+	// Whole says the original went too: it held no other document.
+	Whole bool
+	// Kept are the library's own copies of the original (file:// URIs) to
+	// remove from the store when Whole; files in the owner's folders are
+	// never listed.
+	Kept []string
+}
+
+// Siblings counts the other documents cut from the same original.
+func (c *Catalog) Siblings(ctx context.Context, d Document) (int, error) {
+	var n int
+	err := c.db.QueryRowContext(ctx, "SELECT COUNT(*) FROM documents WHERE sha256 = ? AND id != ?", d.SHA256, d.ID).Scan(&n)
+	if err != nil {
+		return 0, fmt.Errorf("siblings of %s: %w", d.ID, err)
+	}
+	return n, nil
+}
+
+// DeleteDocument removes a document for good at the owner's wish (ADR-0008):
+// its texts, date, persons, characteristics and history. While the original
+// holds other documents it stays, and the removed pages are remembered so a
+// later split does not bring the document back. With the last document the
+// original goes too: its pages, sources and batch links, and its content is
+// remembered so a folder that still holds the file does not bring it back;
+// sending the file again by hand does.
+func (c *Catalog) DeleteDocument(ctx context.Context, docID string, at time.Time) (Removal, error) {
+	var rm Removal
+	ts := at.UTC().Format(time.RFC3339Nano)
+	tx, err := c.db.BeginTx(ctx, nil)
+	if err != nil {
+		return rm, fmt.Errorf("delete %s: %w", docID, err)
+	}
+	defer tx.Rollback()
+	d := &rm.Document
+	err = tx.QueryRowContext(ctx, "SELECT id, sha256, first_page, last_page FROM documents WHERE id = ?", docID).
+		Scan(&d.ID, &d.SHA256, &d.FirstPage, &d.LastPage)
+	if errors.Is(err, sql.ErrNoRows) {
+		return rm, fmt.Errorf("%w: %s", ErrNoDocument, docID)
+	}
+	if err != nil {
+		return rm, fmt.Errorf("delete %s: %w", docID, err)
+	}
+	var others int
+	if err := tx.QueryRowContext(ctx, "SELECT COUNT(*) FROM documents WHERE sha256 = ? AND id != ?", d.SHA256, d.ID).Scan(&others); err != nil {
+		return rm, fmt.Errorf("delete %s: %w", docID, err)
+	}
+	exec := func(q string, args ...any) error {
+		if _, err := tx.ExecContext(ctx, q, args...); err != nil {
+			return fmt.Errorf("delete %s: %w", docID, err)
+		}
+		return nil
+	}
+	// The document's own facts go with it (ON DELETE CASCADE); the search
+	// index is not tied to it by a key.
+	if err := exec("DELETE FROM docs_fts WHERE doc_id = ?", d.ID); err != nil {
+		return rm, err
+	}
+	if err := exec("DELETE FROM documents WHERE id = ?", d.ID); err != nil {
+		return rm, err
+	}
+	if others > 0 {
+		err = exec(`INSERT OR REPLACE INTO removed_documents (sha256, first_page, last_page, removed) VALUES (?, ?, ?, ?)`,
+			d.SHA256, d.FirstPage, d.LastPage, ts)
+		if err != nil {
+			return rm, err
+		}
+		return rm, tx.Commit()
+	}
+	rm.Whole = true
+	rows, err := tx.QueryContext(ctx, "SELECT uri FROM sources WHERE sha256 = ? AND kept = 1", d.SHA256)
+	if err != nil {
+		return rm, fmt.Errorf("delete %s: %w", docID, err)
+	}
+	for rows.Next() {
+		var u string
+		if err := rows.Scan(&u); err != nil {
+			rows.Close()
+			return rm, fmt.Errorf("delete %s: %w", docID, err)
+		}
+		rm.Kept = append(rm.Kept, u)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return rm, err
+	}
+	for _, table := range []string{"pages", "extraction", "split", "batch_originals", "sources", "removed_documents", "originals"} {
+		if err := exec("DELETE FROM "+table+" WHERE sha256 = ?", d.SHA256); err != nil {
+			return rm, err
+		}
+	}
+	if err := exec("INSERT OR REPLACE INTO removed_originals (sha256, removed) VALUES (?, ?)", d.SHA256, ts); err != nil {
+		return rm, err
+	}
+	return rm, tx.Commit()
+}
+
+// Removed says whether the owner deleted the original with this content.
+func (c *Catalog) Removed(ctx context.Context, sha string) (bool, error) {
+	var n int
+	if err := c.db.QueryRowContext(ctx, "SELECT COUNT(*) FROM removed_originals WHERE sha256 = ?", sha).Scan(&n); err != nil {
+		return false, fmt.Errorf("removed %s: %w", sha[:12], err)
+	}
+	return n > 0, nil
+}

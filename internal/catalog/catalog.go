@@ -273,6 +273,21 @@ var schema = []string{
 	// uploads and files fetched from links were kept there from the start.
 	`ALTER TABLE sources ADD COLUMN kept INTEGER NOT NULL DEFAULT 0;
 	UPDATE sources SET kept = 1 WHERE uri LIKE '%/files/' || substr(sha256, 1, 2) || '/' || sha256 || '%';`,
+	// 25: the owner deletes documents in the web (ADR-0008). A deleted piece
+	// of an original that stays is remembered by its pages, a deleted
+	// original by its content, so neither a new split nor a folder that
+	// still holds the file brings it back.
+	`CREATE TABLE removed_documents (
+		sha256     TEXT NOT NULL,
+		first_page INTEGER NOT NULL,
+		last_page  INTEGER NOT NULL,
+		removed    TEXT NOT NULL,
+		PRIMARY KEY (sha256, first_page, last_page)
+	);
+	CREATE TABLE removed_originals (
+		sha256  TEXT PRIMARY KEY,
+		removed TEXT NOT NULL
+	);`,
 }
 
 // Catalog is an open account catalog.
@@ -380,6 +395,11 @@ func (c *Catalog) RecordSeen(ctx context.Context, s Seen) (newOriginal bool, err
 		return false, fmt.Errorf("record original %s: %w", s.URI, err)
 	}
 	n, _ := res.RowsAffected()
+	// Recording a file the owner once deleted is the owner sending it again
+	// (folder intake asks Removed first and does not get here).
+	if _, err := tx.ExecContext(ctx, "DELETE FROM removed_originals WHERE sha256 = ?", s.SHA256); err != nil {
+		return false, fmt.Errorf("record original %s: %w", s.URI, err)
+	}
 	_, err = tx.ExecContext(ctx,
 		`INSERT INTO sources (uri, sha256, size, mtime, ext_mime, first_seen, last_seen, missing, name, kept)
 		 VALUES (?, ?, ?, ?, ?, ?, ?, 0, NULLIF(?, ''), ?)
