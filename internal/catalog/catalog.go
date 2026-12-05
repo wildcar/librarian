@@ -299,6 +299,19 @@ var schema = []string{
 		vector BLOB NOT NULL,            -- float32 little-endian, normalised
 		PRIMARY KEY (doc_id, piece)
 	);`,
+	// 27: a document is found by its title and its characteristics too. A
+	// question about a gastroenterologist did not find the papers whose
+	// specialty is "гастроэнтеролог": the word was in no text, only in the
+	// characteristic (owner, 2026-12-05). The index is made again with a
+	// third column and filled from what is known.
+	`DROP TABLE docs_fts;
+	CREATE VIRTUAL TABLE docs_fts USING fts5(doc_id UNINDEXED, summary, essential, labels,
+		tokenize = 'unicode61 remove_diacritics 2');
+	INSERT INTO docs_fts (doc_id, summary, essential, labels)
+		SELECT t.doc_id, COALESCE(t.summary, ''), COALESCE(t.essential, ''),
+			trim(COALESCE(t.title, '') || ' ' || COALESCE((SELECT group_concat(a.value, ' ')
+				FROM doc_attrs a WHERE a.doc_id = t.doc_id), ''))
+		FROM texts t WHERE t.status IN ('done', 'flagged');`,
 }
 
 // Catalog is an open account catalog.

@@ -70,9 +70,6 @@ func one(ctx context.Context, c *catalog.Catalog, persons []catalog.Person, e ca
 	} else if partial != "" {
 		rep.Partial++
 	}
-	if err := c.IndexText(ctx, e.DocID, e.Summary, e.Essential); err != nil {
-		return fmt.Errorf("index %s: %w", e.DocID, err)
-	}
 	verbatim, err := text(ctx, c, e)
 	if err != nil {
 		return err
@@ -143,6 +140,14 @@ func one(ctx context.Context, c *catalog.Catalog, persons []catalog.Person, e ca
 		if err := c.SetDocAttr(ctx, e.DocID, a, src); err != nil {
 			return err
 		}
+	}
+	// The search text goes last: it holds the characteristics set above.
+	labels, err := c.DocLabels(ctx, e.DocID)
+	if err != nil {
+		return err
+	}
+	if err := c.IndexText(ctx, e.DocID, e.Summary, e.Essential, labels); err != nil {
+		return fmt.Errorf("index %s: %w", e.DocID, err)
 	}
 	links, err := c.DocLinks(ctx, e.DocID) // manual links count too
 	if err != nil {

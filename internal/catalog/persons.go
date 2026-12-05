@@ -198,8 +198,25 @@ func (c *Catalog) SetDocDate(ctx context.Context, docID, date, partial, source s
 	return err
 }
 
-// IndexText puts a document's searchable text into the full-text index.
-func (c *Catalog) IndexText(ctx context.Context, docID, summary, essential string) error {
+// DocLabels is what a document is called and described by: its title and the
+// values of its characteristics, in one line. Search finds a document by
+// these words too.
+func (c *Catalog) DocLabels(ctx context.Context, docID string) (string, error) {
+	var labels string
+	err := c.db.QueryRowContext(ctx, labelsOf+" FROM documents d LEFT JOIN texts t ON t.doc_id = d.id WHERE d.id = ?", docID).Scan(&labels)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", nil
+	}
+	return labels, err
+}
+
+// labelsOf selects a document's labels; it needs the tables d and t.
+const labelsOf = `SELECT trim(COALESCE(t.title, '') || ' ' || COALESCE((SELECT group_concat(a.value, ' ')
+	FROM (SELECT value FROM doc_attrs WHERE doc_id = d.id ORDER BY key, value) a), ''))`
+
+// IndexText puts a document's searchable text into the full-text index: the
+// summary, the essential text and the labels (DocLabels).
+func (c *Catalog) IndexText(ctx context.Context, docID, summary, essential, labels string) error {
 	tx, err := c.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
@@ -208,7 +225,7 @@ func (c *Catalog) IndexText(ctx context.Context, docID, summary, essential strin
 	if _, err := tx.ExecContext(ctx, "DELETE FROM docs_fts WHERE doc_id = ?", docID); err != nil {
 		return err
 	}
-	if _, err := tx.ExecContext(ctx, "INSERT INTO docs_fts (doc_id, summary, essential) VALUES (?, ?, ?)", docID, summary, essential); err != nil {
+	if _, err := tx.ExecContext(ctx, "INSERT INTO docs_fts (doc_id, summary, essential, labels) VALUES (?, ?, ?, ?)", docID, summary, essential, labels); err != nil {
 		return err
 	}
 	return tx.Commit()
@@ -262,15 +279,17 @@ type Hit struct {
 }
 
 // The tables a search reads and its orders: the newest document first, or the
-// best match by words (bm25, the summary weighted over the essential text).
+// best match by words (bm25: the labels weigh most, then the summary, then
+// the essential text).
 const (
 	docsFrom = "documents d JOIN texts t ON t.doc_id = d.id"
 	byDate   = "COALESCE(t.doc_date, '') DESC, d.id"
-	byWords  = "bm25(docs_fts, 0.0, 2.0, 1.0), " + byDate
+	byWords  = "bm25(docs_fts, 0.0, 2.0, 1.0, 4.0), " + byDate
 )
 
 // Search finds documents and counts all that match, so a caller can page
-// through every one of them. It never returns source paths or the essential text.
+// through every one of them. Without words it lists them, the newest first;
+// with words see searchAsked. It never returns source paths or the essential text.
 func (c *Catalog) Search(ctx context.Context, q SearchQuery) ([]Hit, int, error) {
 	where, args := q.filters()
 	m := ftsQuery(q.Text, q.AnyWord)
@@ -281,25 +300,16 @@ func (c *Catalog) Search(ctx context.Context, q SearchQuery) ([]Hit, int, error)
 	}
 	limit = min(limit, 50)
 	offset := max(q.Offset, 0)
-	if asked && len(q.Vector) > 0 {
-		return c.searchBoth(ctx, q, m, where, args, limit, offset)
+	if asked {
+		// A question of common words only finds nothing by words, not everything.
+		return c.searchAsked(ctx, q, m, where, args, limit, offset)
 	}
-	if q.AnyWord && m == "" && asked {
-		return nil, 0, nil // a question of common words only finds nothing, not everything
-	}
-	from, order := docsFrom, byDate
-	if m != "" {
-		from += " JOIN docs_fts ON docs_fts.doc_id = d.id"
-		where = append(where, "docs_fts MATCH ?")
-		args = append(args, m)
-		order = byWords
-	}
-	cond := " FROM " + from + " WHERE " + strings.Join(where, " AND ")
+	cond := " FROM " + docsFrom + " WHERE " + strings.Join(where, " AND ")
 	var total int
 	if err := c.db.QueryRowContext(ctx, "SELECT COUNT(*)"+cond, args...).Scan(&total); err != nil {
 		return nil, 0, fmt.Errorf("search: %w", err)
 	}
-	out, err := c.hits(ctx, cond+" ORDER BY "+order+fmt.Sprintf(" LIMIT %d OFFSET %d", limit, offset), args)
+	out, err := c.hits(ctx, cond+" ORDER BY "+byDate+fmt.Sprintf(" LIMIT %d OFFSET %d", limit, offset), args)
 	return out, total, err
 }
 

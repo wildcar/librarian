@@ -411,6 +411,56 @@ func TestSearchByMeaning(t *testing.T) {
 	}
 }
 
+// A question that names a kind of paper finds the papers of that kind by
+// their characteristic, the newest first, even when the word is in no text
+// (owner, 2026-12-05: «последний приём гастроэнтеролога» answered from 2022).
+func TestSearchByLabelsNewestFirst(t *testing.T) {
+	home := t.TempDir()
+	tok, _ := seed(t, home, "omega", "Иванов Петр Сергеевич", "Протокол эхокардиографии.", "Эхокардиография: норма.")
+	a, err := account.Open(home, "omega")
+	if err != nil {
+		t.Fatal(err)
+	}
+	c, err := catalog.Open(a.CatalogPath())
+	if err != nil {
+		t.Fatal(err)
+	}
+	bill := addDoc(t, c, strings.Repeat("2", 64), "Детализация медицинских услуг от 03.04.2022.", "Первичный приём гастроэнтеролога. Гастропанель.", catalog.Texts{})
+	autumn := addDoc(t, c, strings.Repeat("3", 64), "Рекомендации по лечению.", "Омепразол 20 мг утром, диета.", catalog.Texts{})
+	latest := addDoc(t, c, strings.Repeat("4", 64), "Рекомендации по лечению.", "Ребамипид три раза в день, контроль через месяц.", catalog.Texts{})
+	if _, err := index.Run(context.Background(), c, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	c.Close()
+
+	srv := mcpserver.New(home)
+	defer srv.Close()
+	ts := httptest.NewServer(srv.Handler())
+	defer ts.Close()
+	s := connect(t, ts.URL+"/mcp", tok)
+	defer s.Close()
+	for id, date := range map[string]string{autumn: "2026-09-02", latest: "2026-10-04"} {
+		if out, isErr := call(t, s, "update_document", map[string]any{"id": id, "reason": "тест",
+			"add_attrs": []string{"специальность=гастроэнтеролог"}, "date": date}); isErr {
+			t.Fatalf("update %s: %v", id, out)
+		}
+	}
+	out, isErr := call(t, s, "search_documents", map[string]any{"query": "Когда у меня был последний прием гастроэнтеролога?", "any_word": true})
+	if isErr {
+		t.Fatalf("search: %v", out)
+	}
+	if got, want := ids(t, out), []string{latest, autumn, bill}; !slices.Equal(got, want) {
+		t.Errorf("found %v, want the newest record first: %v", got, want)
+	}
+	// Exact words find by the characteristic too.
+	out, _ = call(t, s, "search_documents", map[string]any{"query": "гастроэнтеролог рекомендации"})
+	got := ids(t, out)
+	slices.Sort(got)
+	if want := []string{autumn, latest}; !slices.Equal(got, want) {
+		t.Errorf("exact words: %v, want %v", got, want)
+	}
+}
+
 func TestUpdateDocumentByAssistant(t *testing.T) {
 	ctx := context.Background()
 	home := t.TempDir()

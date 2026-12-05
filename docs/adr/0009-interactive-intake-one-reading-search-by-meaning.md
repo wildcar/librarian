@@ -138,6 +138,12 @@ Choices made while building point 8, the same day; not reviewed by the owner eit
   (`internal/embed/live_test.go`), not on real ones.
 - Words and meaning are merged by reciprocal rank. On equal places meaning goes first for
   a whole question (`any_word`), words first for exact words.
+- The first real question failed («когда был последний приём гастроэнтеролога», owner,
+  2026-12-05): the answer came from a bill of 2022, the records of 2026 were not found. Their
+  texts never say «гастроэнтеролог», it is their characteristic, and neither the word index
+  nor the vectors held characteristics or titles. Since then both do (the "labels"), and a
+  third list joins the merge: documents whose labels hold the words of the query, the
+  newest first. «ИИшечка» takes eight documents for a turn instead of three.
 - Vectors are made by the last stage of a run and by every pass of the worker for an idle
   account; the service being down is not an error of a run.
 - Point 9: the service is a process and a systemd unit of its own, `agentish-embed`, on the

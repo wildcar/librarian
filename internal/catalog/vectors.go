@@ -11,7 +11,7 @@ import (
 )
 
 // Search by meaning (ADR-0009). A document's essential text, cut into pieces
-// headed by its summary, is kept as vectors of a local embedding model; a
+// headed by its labels and its summary, is kept as vectors of a local embedding model; a
 // question is compared with every piece, and a document counts by its
 // closest one.
 //
@@ -32,6 +32,7 @@ const (
 // VectorSource is one readable document with what its vectors were made from.
 type VectorSource struct {
 	DocID     string
+	Labels    string // the title and the characteristics (DocLabels)
 	Summary   string
 	Essential string
 	Source    string // of the stored vectors: a hash of their text; "" when none
@@ -41,8 +42,7 @@ type VectorSource struct {
 // VectorSources lists the documents search can find, for the embedding step
 // to see which lack vectors or have outdated ones.
 func (c *Catalog) VectorSources(ctx context.Context) ([]VectorSource, error) {
-	rows, err := c.db.QueryContext(ctx, `
-		SELECT d.id, COALESCE(t.summary, ''), COALESCE(t.essential, ''), COALESCE(v.source, ''), COALESCE(v.model, '')
+	rows, err := c.db.QueryContext(ctx, labelsOf+`, d.id, COALESCE(t.summary, ''), COALESCE(t.essential, ''), COALESCE(v.source, ''), COALESCE(v.model, '')
 		FROM documents d JOIN texts t ON t.doc_id = d.id
 		LEFT JOIN doc_vectors v ON v.doc_id = d.id AND v.piece = 0
 		WHERE t.status IN ('done', 'flagged') ORDER BY d.id`)
@@ -53,7 +53,7 @@ func (c *Catalog) VectorSources(ctx context.Context) ([]VectorSource, error) {
 	var out []VectorSource
 	for rows.Next() {
 		var s VectorSource
-		if err := rows.Scan(&s.DocID, &s.Summary, &s.Essential, &s.Source, &s.Model); err != nil {
+		if err := rows.Scan(&s.Labels, &s.DocID, &s.Summary, &s.Essential, &s.Source, &s.Model); err != nil {
 			return nil, fmt.Errorf("vector sources: %w", err)
 		}
 		out = append(out, s)
@@ -104,40 +104,41 @@ func similarity(stored []byte, q []float32) float64 {
 	return s
 }
 
-// searchBoth finds by words and by meaning at once and merges the two lists
-// by rank: the scores of the two searches are on different scales, so only
-// the places compare. A document high in either list is high in the answer.
-func (c *Catalog) searchBoth(ctx context.Context, q SearchQuery, match string, where []string, args []any, limit, offset int) ([]Hit, int, error) {
+// searchAsked answers a query with words. It merges up to three ranked lists
+// by reciprocal rank (the scores of the searches are on different scales, so
+// only the places compare):
+//
+//   - by words: bm25 over the labels, the summary and the essential text;
+//   - by labels: the documents whose title or characteristics hold the words,
+//     the newest first. A question that names a kind of paper («приём
+//     гастроэнтеролога») is most often about the latest of them, and bm25
+//     alone put a short old bill above the fresh records (owner, 2026-12-05);
+//   - by meaning, when the query came with a vector (ADR-0009).
+//
+// A document high in several lists is high in the answer.
+func (c *Catalog) searchAsked(ctx context.Context, q SearchQuery, match string, where []string, args []any, limit, offset int) ([]Hit, int, error) {
 	cond := " WHERE " + strings.Join(where, " AND ")
-	var words []string
+	var words, labels, near []string
+	var err error
 	if match != "" {
-		rows, err := c.db.QueryContext(ctx, "SELECT d.id FROM "+docsFrom+" JOIN docs_fts ON docs_fts.doc_id = d.id"+cond+
-			" AND docs_fts MATCH ? ORDER BY "+byWords, append(slices.Clone(args), match)...)
-		if err != nil {
-			return nil, 0, fmt.Errorf("search: %w", err)
+		const from = "SELECT d.id FROM " + docsFrom + " JOIN docs_fts ON docs_fts.doc_id = d.id"
+		if words, err = c.ids(ctx, from+cond+" AND docs_fts MATCH ? ORDER BY "+byWords, append(slices.Clone(args), match)); err != nil {
+			return nil, 0, err
 		}
-		for rows.Next() {
-			var id string
-			if err := rows.Scan(&id); err != nil {
-				rows.Close()
-				return nil, 0, fmt.Errorf("search: %w", err)
-			}
-			words = append(words, id)
-		}
-		rows.Close()
-		if err := rows.Err(); err != nil {
-			return nil, 0, fmt.Errorf("search: %w", err)
+		if labels, err = c.ids(ctx, from+cond+" AND docs_fts MATCH ? ORDER BY "+byDate, append(slices.Clone(args), "labels : ("+match+")")); err != nil {
+			return nil, 0, err
 		}
 	}
-	near, err := c.closest(ctx, q, cond, args)
-	if err != nil {
-		return nil, 0, err
+	if len(q.Vector) > 0 {
+		if near, err = c.closest(ctx, q, cond, args); err != nil {
+			return nil, 0, err
+		}
 	}
-	// A whole question matches by words loosely, so on equal places meaning
-	// goes first; exact words go before meaning.
-	ids := fuse(words, near)
+	// On equal places: exact words go before meaning; a whole question
+	// matches by words loosely, so there the words go last.
+	ids := fuse(words, labels, near)
 	if q.AnyWord {
-		ids = fuse(near, words)
+		ids = fuse(labels, near, words)
 	}
 	total := len(ids)
 	page := ids[min(offset, total):min(offset+limit, total)]
@@ -155,6 +156,27 @@ func (c *Catalog) searchBoth(ctx context.Context, q SearchQuery, match string, w
 	}
 	sort.Slice(hits, func(i, j int) bool { return place[hits[i].DocID] < place[hits[j].DocID] })
 	return hits, total, nil
+}
+
+// ids runs a query that selects document ids.
+func (c *Catalog) ids(ctx context.Context, query string, args []any) ([]string, error) {
+	rows, err := c.db.QueryContext(ctx, query, args...)
+	if err != nil {
+		return nil, fmt.Errorf("search: %w", err)
+	}
+	defer rows.Close()
+	var out []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, fmt.Errorf("search: %w", err)
+		}
+		out = append(out, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("search: %w", err)
+	}
+	return out, nil
 }
 
 // closest lists the documents close in meaning to the question, closest

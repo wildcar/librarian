@@ -16,14 +16,18 @@ import (
 )
 
 func TestPieces(t *testing.T) {
-	if got := Pieces("", "  "); len(got) != 0 {
+	if got := Pieces("", "", "  "); len(got) != 0 {
 		t.Fatalf("an empty document has pieces: %q", got)
 	}
-	if got := Pieces("Анализ крови.", ""); len(got) != 1 || got[0] != "Анализ крови." {
+	if got := Pieces("", "Анализ крови.", ""); len(got) != 1 || got[0] != "Анализ крови." {
 		t.Fatalf("a summary alone: %q", got)
 	}
+	// The labels go before the summary in the head of every piece.
+	if got := Pieces("Анализ гематолог", "Анализ крови.", "Гемоглобин 128."); len(got) != 1 || got[0] != "Анализ гематолог\nАнализ крови.\n\nГемоглобин 128." {
+		t.Fatalf("labels, summary and text: %q", got)
+	}
 	para := strings.Repeat("Гемоглобин в норме. ", 20) // 400 characters
-	got := Pieces("Анализ крови.", para+"\n\n"+para+"\n\n"+para)
+	got := Pieces("", "Анализ крови.", para+"\n\n"+para+"\n\n"+para)
 	if len(got) != 2 {
 		t.Fatalf("pieces: %d, want two", len(got))
 	}
@@ -38,7 +42,7 @@ func TestPieces(t *testing.T) {
 		}
 	}
 	// A paragraph with no breaks at all is still cut, at spaces.
-	long := Pieces("", strings.Repeat("слово ", 700))
+	long := Pieces("", "", strings.Repeat("слово ", 700))
 	if len(long) < 3 {
 		t.Fatalf("a long line gave %d pieces", len(long))
 	}

@@ -124,7 +124,7 @@ func normalise(v []float32) []float32 {
 
 // PieceChars is how long one piece of a document is, in characters. The
 // model reads about 500 tokens and drops the rest; 1200 Russian characters
-// fit. Of them up to summaryChars are the summary.
+// fit. Of them up to summaryChars are the head: the labels and the summary.
 const (
 	PieceChars   = 1200
 	summaryChars = 400
@@ -135,13 +135,20 @@ const (
 const maxPieces = 200
 
 // Pieces is what a document is found by: its essential text cut at paragraph
-// breaks into pieces, each headed by the summary. The summary says what kind
-// of paper it is in general words, the piece carries the names and numbers,
-// and a question may be close to either. The summary does not stand alone: a
+// breaks into pieces, each headed by the labels (the title and the
+// characteristics) and the summary. The head says what kind of paper it is in
+// general words, the piece carries the names and numbers, and a question may
+// be close to either. The summary does not stand alone: a
 // short general sentence is close to any short question (checked live,
 // 2026-12-05), and that brings papers to questions about nothing.
-func Pieces(summary, essential string) []string {
-	head := clip(strings.TrimSpace(summary), summaryChars)
+func Pieces(labels, summary, essential string) []string {
+	head := strings.TrimSpace(labels)
+	if s := strings.TrimSpace(summary); s != "" && head != "" {
+		head += "\n" + s
+	} else if s != "" {
+		head = s
+	}
+	head = clip(head, summaryChars)
 	var out []string
 	var cur []rune
 	flush := func() {
@@ -236,7 +243,7 @@ func Sync(ctx context.Context, c *catalog.Catalog, e Embedder) (int, error) {
 	}
 	made := 0
 	for _, d := range docs {
-		pieces := Pieces(d.Summary, d.Essential)
+		pieces := Pieces(d.Labels, d.Summary, d.Essential)
 		src := source(pieces)
 		if len(pieces) == 0 || (d.Source == src && d.Model == model) {
 			continue

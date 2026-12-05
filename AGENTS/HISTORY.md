@@ -4,6 +4,12 @@ Newest first. Each entry ≤5 lines using the format defined in `AGENTS.md`.
 
 ---
 
+## 2026-12-05 · Search finds by title and characteristics, the newest first
+- What: the full-text index gets a third column, labels (title and characteristic values, migration 27, weight 4); vectors are headed by the labels; a query merges three lists: words, labels by date, meaning (`catalog.searchAsked`).
+- Why: owner, 2026-12-05: «ИИшечка» answered «последний приём гастроэнтеролога» from a bill of 2022; six records with the specialty «гастроэнтеролог», four of 2026, were not found: the word is in their characteristic, not in their text.
+- Files: internal/catalog/{catalog,persons,vectors}.go, internal/index/index.go, internal/embed/*, internal/mcpserver/server_test.go, AGENTS/SPEC.md, docs/adr/0009-*.md; in `../agentish`: eight documents a turn instead of three
+- Next: the owner asks the question again; tuning on real questions.
+
 ## 2026-12-05 · The embedding service is a unit of its own (in the repository of «ИИшечка»)
 - What: `../agentish` commit `3bbbfa0`: the model runs in `embed/` as the unit `agentish-embed` on the same port; its worker asks it over HTTP; its deploy installs the unit and stops the worker first.
 - Why: owner, 2026-12-05: «Да, вынести» (ADR-0009 point 9); a worker restart no longer takes search by meaning away from the librarian.
@@ -180,10 +186,4 @@ Newest first. Each entry ≤5 lines using the format defined in `AGENTS.md`.
 - What: a `title` stage after the summary names each document in 2–6 words from the summary (catalog migration 14, `texts.title`, reset when the summary changes); the tree, the document page and MCP use it; login and «Проверьте почту» texts shortened; a year-less date showed as «16.--09».
 - Why: owner found list captions long and uneven («Это …», dates in three formats, «оформленные в частной клинике»).
 - Files: internal/titling/, internal/catalog/{titles,texts,shelf,persons}.go, internal/pipeline/pipeline.go, internal/web/, internal/mcpserver/server.go
-- Next: DOCX/XLSX; archives.
-
-## 2026-10-22 · Plain text files are read; uploads keep their name
-- What: `text/plain` originals (.txt, .md, .csv) become pages as they are (UTF-8 or Windows-1251, ~3500-character pages at paragraph breaks); catalog migration 13 puts unsupported text files back to extraction and adds `sources.name`; the document page lists its files, «Пачки» names the files not read.
-- Why: owner's notes (ChatGPT answers as .md) were left out of search; uploaded files were known only by hash.
-- Files: internal/pages/text.go, internal/extract/extract.go, internal/catalog/{catalog,pages,batches}.go, internal/intake/store.go, internal/web/templates/{doc,batches}.html
 - Next: DOCX/XLSX; archives.
