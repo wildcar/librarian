@@ -95,7 +95,7 @@ pre{white-space:pre-wrap;word-wrap:break-word;font:inherit;margin:0}
 
 {{define "bar"}}<header>
 <nav class="nav"><a class="brand" href="/">Библиотека</a>{{if .}}<a href="/">Документы</a><a href="/inbox">Входящие</a><a href="/upload">Загрузить</a><a href="/folder">Папка</a><a href="/batches">Пачки</a><a href="/assistants">Ассистенты</a>{{end}}</nav>
-{{if .}}<div class="who"><span>{{.Email}}</span><form method="post" action="/logout"><button class="link">Выйти</button></form></div>{{end}}
+{{if .}}<div class="who"><span>{{.Name}}</span><form method="post" action="/logout"><button class="link">Выйти</button></form></div>{{end}}
 </header>
 {{end}}
 

@@ -482,7 +482,8 @@ func serve(ctx context.Context, home, addr string, out io.Writer) error {
 	}
 	w, err := web.New(web.Config{Registry: reg, Mail: sender, Public: public, Catalog: s.Catalog, Log: out,
 		HasStaticToken: (*account.Account).HasToken, Worker: worker,
-		Poppler: pages.Poppler{Dir: os.Getenv("LIBRARIAN_POPPLER_DIR")}})
+		AccountByKey: func(key string) (*account.Account, error) { return account.Authenticate(home, key) },
+		Poppler:      pages.Poppler{Dir: os.Getenv("LIBRARIAN_POPPLER_DIR")}})
 	if err != nil {
 		return err
 	}
@@ -804,6 +805,15 @@ func accountAdmin(ctx context.Context, home, cmd string, rest []string, out io.W
 		}
 		tok, err := a.NewToken()
 		if err != nil {
+			return err
+		}
+		// What the old key opened on the site goes with it (ADR-0007).
+		reg, err := users.Open(home)
+		if err != nil {
+			return err
+		}
+		defer reg.Close()
+		if err := reg.EndKeySessions(ctx, a.ID); err != nil {
 			return err
 		}
 		fmt.Fprintf(out, "Токен аккаунта %s (показывается один раз, прежний больше не действует):\n%s\n", a.ID, tok)

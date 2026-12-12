@@ -1,6 +1,6 @@
 # ADR-0007: Web interface and e-mail login for people and assistants
 
-**Status:** Accepted (2026-10-21); since 2026-12-05 the service lives at `lib.iishu.ru` and sends from `library@iishu.ru` (the names below are those of the day of the decision)
+**Status:** Accepted (2026-10-21); since 2026-12-05 the service lives at `lib.iishu.ru` and sends from `library@iishu.ru` (the names below are those of the day of the decision); amended 2026-12-12 by "Entry by the account's key"
 **Date:** 2026-10-21
 **Deciders:** wildcar
 **Scope:** service-level user registry, `librarian serve` (web pages, OAuth endpoints, background pipeline), mail sending, Apache vhost `lib.wildcar.ru`, ADR-0004 (authentication, intake channels)
@@ -52,7 +52,7 @@ A service-level registry `<home>/service.sqlite`, separate from account catalogs
 ```
 users    (email PRIMARY KEY, account, created)      email lower-cased; account = directory id
 logins   (hash, email, purpose, client_id, created, expires, used, state)
-sessions (hash, email, created, expires, last_seen) web sessions
+sessions (hash, email, created, expires, last_seen) web sessions; since 2026-12-12 also account, see below
 clients  (client_id, secret_hash, name, redirect_uris, created)  dynamic registrations
 codes    (hash, request, email, expires, used, grant_id)          5 minutes, one use
 grants   (id, client_id, email, host, created, last_used, revoked) one per connected assistant
@@ -163,6 +163,57 @@ When a letter does not arrive, the administrator prints a one-time link
 (`librarian login-link <e-mail>`): whoever opens it and presses the button logs in, so
 a lost letter never locks the owner out.
 
+### Entry by the account's key (2026-12-12)
+
+The owner's request: a person signed in to «ИИшечка» entered the library a second time,
+by a letter; and since «ИИшечка» lets a person change their e-mail, that e-mail and the
+one bound here drift apart. «ИИшечка» keeps each person's account key (`lib_…`) and now
+trades it for a one-time ticket. The contract is fixed on its side first (`../agentish`
+commit `f47c2cb`, its SPEC §4.4) and is repeated in SPEC 1a here; one side does not
+change it alone.
+
+- `POST /login/ticket` on the listener of `/mcp`, `Authorization: Bearer <account key>`,
+  body `{"next": "<local path>"}` → `{"url": "<public>/login/enter?t=<ticket>",
+  "expires_in": 60}`. Only account keys are taken. An assistant's OAuth token is
+  refused: an assistant allowed to read documents must not be able to make itself a
+  session on the site, where documents are deleted and its own edits confirmed. For the
+  same reason the ticket is plain HTTP and not an MCP tool.
+- `GET /login/enter?t=<ticket>` opens the session and redirects to `next`. Unlike the
+  link in a letter, this GET grants the login at once: the address never travels by
+  mail, it is the target of a redirect «ИИшечка» makes for a person it has
+  authenticated, it lives a minute and works once. A dead ticket leads to the front
+  page and the usual login; the person loses nothing but the shortcut.
+- `next` is checked when the ticket is issued and stored with it, so the address in the
+  browser carries the ticket alone and cannot be edited into a redirect elsewhere.
+
+Decided here (left to this side by the contract):
+
+- **A session holds the account, not an e-mail.** A ticket is issued to an account, and
+  the accounts of «ИИшечка» users need no e-mail here at all. `sessions` gets a nullable
+  `account`: set (with an empty e-mail) for a session from a ticket, NULL for a session
+  from a letter, which still follows its e-mail's binding on every request. The
+  alternative, opening the session on one of the account's e-mails, would have refused
+  (409) exactly the people the ticket is for, shown an e-mail that took no part in the
+  login, and ended the session when that e-mail is unbound. So 409 is never answered.
+- **What such a session may do.** Everything a session from a letter does, except
+  allowing an assistant with one button on `/oauth/authorize`: that button rests on
+  "this session came from a letter", and connections are kept by e-mail. Such a person
+  is asked for the e-mail and gets the letter.
+- **A browser that is signed in already.** The same account: the session stays (it may
+  be one from a letter, which can do more), the ticket is spent. Another account: the
+  browser moves to the ticket's account and the old session is ended, so a shared
+  family computer follows whoever is signed in to «ИИшечка».
+- **Limit.** 20 tickets a minute per account, then 429; «ИИшечка» treats that as "no
+  ticket" and sends the person to the plain address, where a session usually exists by
+  then. Dead tickets are deleted on the next issue.
+- **Revocation.** `librarian token create` replaces the key and ends the tickets and
+  the sessions the old key opened; sessions from letters stay.
+- **Trace.** The service log records every entry by a ticket (account, IP, browser)
+  and every dead ticket; «Ассистенты» tells the owner under «Постоянный токен» that
+  the token also opens the site from an application. The library does not know the
+  application's name, so it does not claim the entry came from «ИИшечка». The header
+  shows «аккаунт <id>» where a letter session shows the e-mail.
+
 ### Order of work
 
 1. Registry, mail, web login by letter, an empty web with the account's documents as a
@@ -191,8 +242,17 @@ a lost letter never locks the owner out.
 - Uploads make the service store originals for the first time and spend model money
   without the administrator at the console; the cost limit per batch and the
   admin-only accounts bound that.
-- The web reads only the account of the session's e-mail, through the same per-account
-  catalog as MCP; isolation (ADR-0004) does not change.
+- The web reads only the account of the session (its e-mail's account, or since
+  2026-12-12 the account a ticket was issued to), through the same per-account catalog
+  as MCP; isolation (ADR-0004) does not change.
+- Since 2026-12-12 the account key is worth more than before: besides the documents
+  over MCP it opens the site, where documents are deleted, assistants' edits confirmed
+  and files uploaded. Whoever holds the key is the owner. «ИИшечка» keeps the keys in
+  its database in the clear (its ADR-0007); a leak there is answered by
+  `librarian token create`, which also ends the sessions the key opened.
+- A ticket address opened in somebody else's browser signs that browser in to the
+  ticket's account (and out of its own). Only a holder of an account key can make one,
+  keys are issued by the administrator, and the address dies in a minute; accepted.
 
 ## Alternatives considered
 
@@ -205,5 +265,10 @@ a lost letter never locks the owner out.
   device, but the waiting page already covers that, and a link is one tap.
 - **A separate frontend (SPA)** — a build toolchain and an API layer for a handful of
   pages; server-rendered templates are enough.
+- **A ticket as an MCP tool** (2026-12-12) — every assistant connected to the account
+  could then turn its access to the documents into a session on the site.
+- **A session on one of the account's e-mails for an entry by a ticket** (2026-12-12) —
+  no schema change, but an account without an e-mail could not be entered (409), and
+  the e-mails here are exactly what drifts from «ИИшечка».
 - **Open registration by e-mail** — anyone could create an account and spend OCR money
   on the owner's router key.

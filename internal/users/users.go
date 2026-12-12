@@ -1,5 +1,6 @@
 // Package users is the service-level registry (ADR-0007): which e-mail logs
-// into which account, the one-time links mailed for a login, and web sessions.
+// into which account, the one-time links mailed for a login, the one-time
+// tickets an account's key is traded for, and web sessions.
 // It lives in <home>/service.sqlite, apart from the account catalogs. Only
 // hashes of secrets are stored, as with account tokens.
 package users
@@ -27,20 +28,25 @@ import (
 
 // Lifetimes and limits.
 const (
-	LinkTTL       = 15 * time.Minute
-	SessionTTL    = 30 * 24 * time.Hour
-	LinksPerHour  = 5 // letters per e-mail per hour
-	PurposeWeb    = "web"
-	PurposeDirect = "direct" // made by the administrator; logs in the browser that opens it
-	PurposeMCP    = "mcp"    // an assistant asks for access (OAuth, ADR-0007)
+	LinkTTL      = 15 * time.Minute
+	SessionTTL   = 30 * 24 * time.Hour
+	LinksPerHour = 5 // letters per e-mail per hour
+	// A ticket is the address an application that holds the account's key
+	// sends its signed-in person to (ADR-0007, "Entry by the account's key").
+	TicketTTL        = time.Minute
+	TicketsPerMinute = 20 // per account; a person follows links slower than this
+	PurposeWeb       = "web"
+	PurposeDirect    = "direct" // made by the administrator; logs in the browser that opens it
+	PurposeMCP       = "mcp"    // an assistant asks for access (OAuth, ADR-0007)
 )
 
 // ErrUnknown covers an unknown e-mail, link or session; callers must not tell
 // these apart to the client.
 var ErrUnknown = errors.New("unknown or expired")
 
-// ErrTooMany is returned when an e-mail asked for too many letters lately.
-var ErrTooMany = errors.New("too many login letters, try later")
+// ErrTooMany is returned when an e-mail asked for too many letters lately, or
+// an account for too many tickets.
+var ErrTooMany = errors.New("too many login requests, try later")
 
 var schema = []string{
 	// 1: users, login links, web sessions.
@@ -105,6 +111,21 @@ var schema = []string{
 		used     TEXT                         -- a refresh token is used once
 	);
 	CREATE INDEX tokens_grant ON tokens(grant_id);`,
+	// 3: entry by the account's key. A ticket is issued to an account, not to
+	// an e-mail, so the session it opens holds the account itself: its e-mail
+	// is empty and its account is set. A session from a letter keeps the
+	// account NULL and follows its e-mail's binding, as before.
+	`ALTER TABLE sessions ADD COLUMN account TEXT;
+	CREATE INDEX sessions_account ON sessions(account);
+	CREATE TABLE tickets (
+		hash    TEXT PRIMARY KEY,
+		account TEXT NOT NULL,
+		next    TEXT NOT NULL,           -- the page to land on, a local path
+		created TEXT NOT NULL,
+		expires TEXT NOT NULL,
+		used    TEXT
+	);
+	CREATE INDEX tickets_account ON tickets(account, expires);`,
 }
 
 // Registry is the opened service registry.
@@ -442,12 +463,25 @@ func (r *Registry) Take(ctx context.Context, wait string, at time.Time) (WaitSta
 
 // NewSession starts a web session for an e-mail and returns its cookie value.
 func (r *Registry) NewSession(ctx context.Context, email string, at time.Time) (string, error) {
+	return r.newSession(ctx, email, nil, at)
+}
+
+// NewAccountSession starts a web session of the account itself, for a person
+// who came by a ticket: no e-mail took part in that login.
+func (r *Registry) NewAccountSession(ctx context.Context, accountID string, at time.Time) (string, error) {
+	if _, err := account.Open(r.home, accountID); err != nil {
+		return "", err
+	}
+	return r.newSession(ctx, "", accountID, at)
+}
+
+func (r *Registry) newSession(ctx context.Context, email string, accountID any, at time.Time) (string, error) {
 	s, h, err := secret()
 	if err != nil {
 		return "", err
 	}
-	_, err = r.db.ExecContext(ctx, `INSERT INTO sessions (hash, email, created, expires, last_seen) VALUES (?, ?, ?, ?, ?)`,
-		h, email, stamp(at), stamp(at.Add(SessionTTL)), stamp(at))
+	_, err = r.db.ExecContext(ctx, `INSERT INTO sessions (hash, email, account, created, expires, last_seen) VALUES (?, ?, ?, ?, ?, ?)`,
+		h, email, accountID, stamp(at), stamp(at.Add(SessionTTL)), stamp(at))
 	if err != nil {
 		return "", err
 	}
@@ -455,23 +489,87 @@ func (r *Registry) NewSession(ctx context.Context, email string, at time.Time) (
 	return s, err
 }
 
-// Session returns the e-mail of a live session and extends it.
-func (r *Registry) Session(ctx context.Context, s string, at time.Time) (string, error) {
+// Holder is who a live web session belongs to.
+type Holder struct {
+	Email   string // empty when the account's key opened the session (a ticket)
+	Account *account.Account
+}
+
+// Session returns the holder of a live session and extends it. A session from
+// a letter follows its e-mail: it opens the account the e-mail is bound to
+// now, and none once the e-mail is unbound.
+func (r *Registry) Session(ctx context.Context, s string, at time.Time) (Holder, error) {
 	var email string
-	err := r.db.QueryRowContext(ctx, `SELECT email FROM sessions WHERE hash = ? AND expires > ?`, hash(s), stamp(at)).Scan(&email)
-	if errors.Is(err, sql.ErrNoRows) {
-		return "", ErrUnknown
+	var id sql.NullString
+	err := r.db.QueryRowContext(ctx, `SELECT s.email, COALESCE(s.account, u.account) FROM sessions s
+		LEFT JOIN users u ON u.email = s.email
+		WHERE s.hash = ? AND s.expires > ?`, hash(s), stamp(at)).Scan(&email, &id)
+	if errors.Is(err, sql.ErrNoRows) || (err == nil && !id.Valid) {
+		return Holder{}, ErrUnknown
 	}
 	if err != nil {
-		return "", err
+		return Holder{}, err
+	}
+	a, err := account.Open(r.home, id.String)
+	if err != nil {
+		return Holder{}, ErrUnknown
 	}
 	_, err = r.db.ExecContext(ctx, `UPDATE sessions SET last_seen = ?, expires = ? WHERE hash = ?`,
 		stamp(at), stamp(at.Add(SessionTTL)), hash(s))
-	return email, err
+	return Holder{Email: email, Account: a}, err
 }
 
 // EndSession logs a session out.
 func (r *Registry) EndSession(ctx context.Context, s string) error {
 	_, err := r.db.ExecContext(ctx, `DELETE FROM sessions WHERE hash = ?`, hash(s))
 	return err
+}
+
+// EndKeySessions ends what the account's key opened: its unused tickets and
+// the sessions that came from tickets. Called when the key is replaced, so an
+// old key leaves nothing behind. Sessions from letters stay.
+func (r *Registry) EndKeySessions(ctx context.Context, accountID string) error {
+	if _, err := r.db.ExecContext(ctx, `DELETE FROM tickets WHERE account = ?`, accountID); err != nil {
+		return err
+	}
+	_, err := r.db.ExecContext(ctx, `DELETE FROM sessions WHERE account = ?`, accountID)
+	return err
+}
+
+// NewTicket makes a one-time ticket for the account: whoever opens it within
+// TicketTTL gets a web session of the account and lands on next. The caller
+// has checked the account's key and that next is a local path.
+func (r *Registry) NewTicket(ctx context.Context, accountID, next string, at time.Time) (string, error) {
+	if _, err := account.Open(r.home, accountID); err != nil {
+		return "", err
+	}
+	// Dead tickets are of no use; the live ones are the last minute's issue.
+	if _, err := r.db.ExecContext(ctx, `DELETE FROM tickets WHERE expires <= ?`, stamp(at)); err != nil {
+		return "", err
+	}
+	var recent int
+	if err := r.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM tickets WHERE account = ?`, accountID).Scan(&recent); err != nil {
+		return "", err
+	}
+	if recent >= TicketsPerMinute {
+		return "", ErrTooMany
+	}
+	t, h, err := secret()
+	if err != nil {
+		return "", err
+	}
+	_, err = r.db.ExecContext(ctx, `INSERT INTO tickets (hash, account, next, created, expires) VALUES (?, ?, ?, ?, ?)`,
+		h, accountID, next, stamp(at), stamp(at.Add(TicketTTL)))
+	return t, err
+}
+
+// UseTicket spends a ticket and returns its account and the page to land on.
+// A ticket works once; an unknown, used or expired one is ErrUnknown.
+func (r *Registry) UseTicket(ctx context.Context, ticket string, at time.Time) (accountID, next string, err error) {
+	err = r.db.QueryRowContext(ctx, `UPDATE tickets SET used = ? WHERE hash = ? AND used IS NULL AND expires > ?
+		RETURNING account, next`, stamp(at), hash(ticket), stamp(at)).Scan(&accountID, &next)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", "", ErrUnknown
+	}
+	return accountID, next, err
 }

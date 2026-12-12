@@ -280,7 +280,7 @@ func (s *Server) batches(w http.ResponseWriter, r *http.Request, v viewer) {
 // process is the owner's «Обработать» for a run over the cost limit.
 func (s *Server) process(w http.ResponseWriter, r *http.Request, v viewer) {
 	if s.cfg.Worker != nil && s.cfg.Worker.Status(v.Acc.ID).State == pipeline.Held {
-		s.log.Printf("pipeline: %s allowed ~$%.2f", v.Email, s.cfg.Worker.Status(v.Acc.ID).EstimateUSD)
+		s.log.Printf("pipeline: %s allowed ~$%.2f", v.Name(), s.cfg.Worker.Status(v.Acc.ID).EstimateUSD)
 		s.cfg.Worker.Approve(v.Acc.ID)
 	}
 	http.Redirect(w, r, "/batches", http.StatusSeeOther)

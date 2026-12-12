@@ -34,6 +34,12 @@ func service(t *testing.T, home string, box *outbox) (*httptest.Server, *users.R
 // serviceWith also gives the web a worker; its catalogs are the server's.
 func serviceWith(t *testing.T, home string, box *outbox, worker *pipeline.Worker) (*httptest.Server, *users.Registry, *mcpserver.Server) {
 	t.Helper()
+	return serviceAt(t, home, box, worker, nil)
+}
+
+// serviceAt also sets the web's clock; nil is the real one.
+func serviceAt(t *testing.T, home string, box *outbox, worker *pipeline.Worker, now func() time.Time) (*httptest.Server, *users.Registry, *mcpserver.Server) {
+	t.Helper()
 	reg, err := users.Open(home)
 	if err != nil {
 		t.Fatal(err)
@@ -47,7 +53,8 @@ func serviceWith(t *testing.T, home string, box *outbox, worker *pipeline.Worker
 		worker.Catalog = m.Catalog
 	}
 	w, err := web.New(web.Config{Registry: reg, Mail: box, Public: ts.URL, Catalog: m.Catalog,
-		HasStaticToken: (*account.Account).HasToken, Worker: worker})
+		HasStaticToken: (*account.Account).HasToken, Worker: worker, Now: now,
+		AccountByKey: func(key string) (*account.Account, error) { return account.Authenticate(home, key) }})
 	if err != nil {
 		t.Fatal(err)
 	}

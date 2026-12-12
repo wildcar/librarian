@@ -1,7 +1,7 @@
-// Package web is the owner's web interface (ADR-0007): login by a letter,
-// the virtual tree of documents and the document page. Each page reads only
-// the account of the session's e-mail, through the same per-account catalog
-// as MCP.
+// Package web is the owner's web interface (ADR-0007): login by a letter or
+// by a ticket an application got for the account's key, the virtual tree of
+// documents and the document page. Each page reads only the session's
+// account, through the same per-account catalog as MCP.
 package web
 
 import (
@@ -45,6 +45,9 @@ type Config struct {
 	Catalog  func(*account.Account) (*catalog.Catalog, error)
 	// HasStaticToken says whether the account has a token made by the CLI.
 	HasStaticToken func(*account.Account) bool
+	// AccountByKey returns the account of an account key (lib_…) and refuses
+	// everything else; nil switches tickets off (POST /login/ticket).
+	AccountByKey func(key string) (*account.Account, error)
 	// Poppler cuts a document out of a multi-document PDF on demand.
 	Poppler pages.Poppler
 	// Worker processes uploads in the background; nil shows no processing.
@@ -119,6 +122,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /login/wait", s.loginWait)
 	mux.HandleFunc("GET /login/confirm", s.confirmForm)
 	mux.HandleFunc("POST /login/confirm", s.confirm)
+	mux.HandleFunc("POST /login/ticket", s.ticket)
+	mux.HandleFunc("GET /login/enter", s.enter)
 	mux.HandleFunc("POST /logout", s.logout)
 	mux.HandleFunc("GET /doc/{id}", s.authed(s.document))
 	mux.HandleFunc("GET /doc/{id}/file", s.authed(s.original))
@@ -163,8 +168,9 @@ func (s *Server) guard(h http.Handler) http.Handler {
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		w.Header().Set("Content-Security-Policy", "default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; frame-ancestors 'none'")
 		// Registration and the token endpoint are called by assistants, often
-		// from their own pages; no cookie opens anything there.
-		api := r.URL.Path == "/oauth/register" || r.URL.Path == "/oauth/token"
+		// from their own pages; a ticket is asked for by another server with
+		// the account's key. No cookie opens anything there.
+		api := r.URL.Path == "/oauth/register" || r.URL.Path == "/oauth/token" || r.URL.Path == "/login/ticket"
 		if r.Method == http.MethodPost && !api {
 			if o := r.Header.Get("Origin"); o != "" && o != s.origin {
 				http.Error(w, "чужой источник запроса", http.StatusForbidden)
@@ -178,9 +184,18 @@ func (s *Server) guard(h http.Handler) http.Handler {
 // --- session -----------------------------------------------------------------
 
 type viewer struct {
-	Email string
+	Email string // empty when the person came by a ticket
 	Acc   *account.Account
 	Cat   *catalog.Catalog
+}
+
+// Name is how the page header names the person. It is the e-mail, or the
+// account for a person who came by a ticket.
+func (v viewer) Name() string {
+	if v.Email != "" {
+		return v.Email
+	}
+	return "аккаунт " + v.Acc.ID
 }
 
 func (s *Server) authed(h func(http.ResponseWriter, *http.Request, viewer)) http.HandlerFunc {
@@ -190,23 +205,22 @@ func (s *Server) authed(h func(http.ResponseWriter, *http.Request, viewer)) http
 			http.Redirect(w, r, "/login", http.StatusSeeOther)
 			return
 		}
-		email, err := s.cfg.Registry.Session(r.Context(), c.Value, s.cfg.Now())
-		if err != nil {
+		who, err := s.cfg.Registry.Session(r.Context(), c.Value, s.cfg.Now())
+		if errors.Is(err, users.ErrUnknown) {
 			s.clear(w, sessionCookie)
 			http.Redirect(w, r, "/login", http.StatusSeeOther)
 			return
 		}
-		a, err := s.cfg.Registry.Account(r.Context(), email)
 		if err != nil {
 			s.fail(w, err)
 			return
 		}
-		cat, err := s.cfg.Catalog(a)
+		cat, err := s.cfg.Catalog(who.Account)
 		if err != nil {
 			s.fail(w, err)
 			return
 		}
-		h(w, r, viewer{Email: email, Acc: a, Cat: cat})
+		h(w, r, viewer{Email: who.Email, Acc: who.Account, Cat: cat})
 	}
 }
 
@@ -383,6 +397,114 @@ func (s *Server) confirm(w http.ResponseWriter, r *http.Request) {
 	}
 	s.render(w, "message", map[string]any{"Title": "Доступ разрешён",
 		"Text": "Вернитесь в окно, где вы вводили почту: оно само продолжит подключение ассистента."})
+}
+
+// --- entry by the account's key ---------------------------------------------
+
+// ticket trades an account's key for a one-time address that opens a web
+// session of that account (ADR-0007, "Entry by the account's key"): an
+// application where the person is signed in already sends them there, and no
+// letter is needed. Only the account's key is taken. An assistant's OAuth
+// token is refused: access to the documents must not turn into a session
+// here, which is also why this is plain HTTP and not an MCP tool.
+func (s *Server) ticket(w http.ResponseWriter, r *http.Request) {
+	answer := func(code int, v any) {
+		w.Header().Set("Content-Type", "application/json")
+		w.Header().Set("Cache-Control", "no-store")
+		w.WriteHeader(code)
+		json.NewEncoder(w).Encode(v)
+	}
+	scheme, key, _ := strings.Cut(r.Header.Get("Authorization"), " ")
+	var a *account.Account
+	if s.cfg.AccountByKey != nil && strings.EqualFold(scheme, "Bearer") {
+		a, _ = s.cfg.AccountByKey(strings.TrimSpace(key))
+	}
+	if a == nil {
+		w.Header().Set("WWW-Authenticate", "Bearer")
+		answer(http.StatusUnauthorized, map[string]string{"error": "invalid_token"})
+		return
+	}
+	var in struct {
+		Next string `json:"next"`
+	}
+	body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 4096))
+	if err == nil && len(strings.TrimSpace(string(body))) > 0 {
+		err = json.Unmarshal(body, &in)
+	}
+	if in.Next == "" {
+		in.Next = "/"
+	}
+	if err != nil || !sitePath(in.Next) {
+		answer(http.StatusBadRequest, map[string]string{"error": "invalid_request",
+			"error_description": `the body is JSON {"next": "/a/path/on/this/site"}; next is optional`})
+		return
+	}
+	t, err := s.cfg.Registry.NewTicket(r.Context(), a.ID, in.Next, s.cfg.Now())
+	switch {
+	case errors.Is(err, users.ErrTooMany):
+		s.log.Printf("login: too many tickets for account %s", a.ID)
+		w.Header().Set("Retry-After", "60")
+		answer(http.StatusTooManyRequests, map[string]string{"error": "too_many_requests"})
+		return
+	case err != nil:
+		s.fail(w, err)
+		return
+	}
+	answer(http.StatusOK, map[string]any{"url": s.cfg.Public + "/login/enter?t=" + t,
+		"expires_in": int(users.TicketTTL.Seconds())})
+}
+
+// sitePath says whether next is a path on this site and nothing a browser
+// could read as another site: one leading slash, no scheme, no host.
+func sitePath(next string) bool {
+	if len(next) > 2000 || !strings.HasPrefix(next, "/") || strings.HasPrefix(next, "//") {
+		return false
+	}
+	// Browsers read "\" as "/" and drop tabs and line breaks from an address.
+	for _, c := range next {
+		if c == '\\' || c < 0x20 || c == 0x7f {
+			return false
+		}
+	}
+	u, err := url.Parse(next)
+	return err == nil && u.Scheme == "" && u.Host == "" && u.User == nil
+}
+
+// enter is where a ticket is spent: the browser gets a session of the
+// ticket's account and goes on to the page the ticket names. A bad, used or
+// expired ticket leads to the front page, and from there to the usual login.
+func (s *Server) enter(w http.ResponseWriter, r *http.Request) {
+	// The ticket is in the address: it must not be cached or passed on.
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("Referrer-Policy", "no-referrer")
+	now := s.cfg.Now()
+	id, next, err := s.cfg.Registry.UseTicket(r.Context(), r.URL.Query().Get("t"), now)
+	if errors.Is(err, users.ErrUnknown) {
+		s.log.Printf("login: a dead ticket from %s", clientIP(r))
+		http.Redirect(w, r, "/", http.StatusSeeOther)
+		return
+	}
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	if c, err := r.Cookie(sessionCookie); err == nil {
+		// A browser already in this account keeps its session: one from a
+		// letter can do more (allow an assistant with a button).
+		if who, err := s.cfg.Registry.Session(r.Context(), c.Value, now); err == nil && who.Account.ID == id {
+			http.Redirect(w, r, next, http.StatusSeeOther)
+			return
+		}
+		s.cfg.Registry.EndSession(r.Context(), c.Value)
+	}
+	sess, err := s.cfg.Registry.NewAccountSession(r.Context(), id, now)
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	s.set(w, sessionCookie, sess, users.SessionTTL)
+	s.log.Printf("login: account %s entered by a ticket from %s, %s", id, clientIP(r), Agent(r.UserAgent()))
+	http.Redirect(w, r, next, http.StatusSeeOther)
 }
 
 func (s *Server) logout(w http.ResponseWriter, r *http.Request) {

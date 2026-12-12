@@ -31,6 +31,11 @@ Web interface (ADR-0007): the same address, every path but `/mcp` and `/health`.
 `MAIL_FROM=library@iishu.ru`. An e-mail logs in only after `librarian account email <id> <e-mail>`;
 `librarian login-link <e-mail>` prints a one-time link when a letter does not arrive.
 
+Entry without a letter (SPEC 1a): an application that holds an account's key asks `POST http://127.0.0.1:8090/login/ticket`
+(`Authorization: Bearer <key>`, body `{"next": "/doc/<id>"}`) and sends the person to the `url` of the answer; the address
+is built from `LIBRARIAN_PUBLIC_URL`. «ИИшечка» does this for its users. Entries are in `journalctl -u librarian`
+(`login: account <id> entered by a ticket …`). `librarian token create` ends the sessions the old key opened.
+
 Background processing: `serve` runs the pipeline for new files after uploads and hourly when `ROUTER_URL`/`ROUTER_TOKEN`
 are set; `LIBRARIAN_AUTO_LIMIT_USD` (default 1) is the OCR estimate it may spend without the owner's «Обработать».
 Uploaded files live in `/var/lib/librarian/accounts/<id>/files/`.

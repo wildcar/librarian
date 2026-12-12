@@ -4,6 +4,13 @@ Newest first. Each entry ≤5 lines using the format defined in `AGENTS.md`.
 
 ---
 
+## 2026-12-12 · Entry by the account's key: a ticket instead of a second letter
+- What: `POST /login/ticket` (account key → one-time address, 60 s, 20 a minute per account) and `GET /login/enter` (session, 303 to `next`); sessions can hold an account without an e-mail (`sessions.account`, `tickets`, registry migration 3); `token create` ends what the old key opened.
+- Why: owner, 2026-12-12: a person signed in to «ИИшечка» entered the library again by a letter, and the e-mails of the two drift apart; the contract was fixed there first (`../agentish` `f47c2cb`, its SPEC §4.4).
+- Files: internal/users/users.go, internal/web/{web,oauth}.go, internal/web/ticket_test.go, internal/users/users_test.go, cmd/librarian/main.go, AGENTS/SPEC.md, docs/adr/0007-*.md
+- My choices, not reviewed: the session holds the account (no 409), a ticket session cannot allow an assistant with a button, a signed-in browser of the same account keeps its session, the header shows «аккаунт <id>».
+- Next: the owner walks in from «ИИшечка»; then the web interface on a phone.
+
 ## 2026-12-05 · `search_documents` by document ids
 - What: `ids` (up to 50) limits a search to the named documents (`catalog.SearchQuery.IDs`).
 - Why: owner, 2026-12-05: after a right answer about the last visit, the follow-up «покажи назначения» in «ИИшечка» found other papers and the model took its answer back. «ИИшечка» now remembers the documents of a turn and asks for them again by id.

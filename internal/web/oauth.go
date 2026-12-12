@@ -160,17 +160,19 @@ func (s *Server) granted(ctx context.Context, email string, req users.AuthReques
 	return s.back(req, map[string]string{"code": code}), nil
 }
 
-// sessionEmail is the e-mail of the browser's web session, if any.
+// sessionEmail is the e-mail of the browser's web session, if it has one
+// that came from a letter. A session opened by a ticket has no e-mail and
+// allows no assistant: the account's key must not hand out further access.
 func (s *Server) sessionEmail(r *http.Request) string {
 	c, err := r.Cookie(sessionCookie)
 	if err != nil {
 		return ""
 	}
-	email, err := s.cfg.Registry.Session(r.Context(), c.Value, s.cfg.Now())
+	who, err := s.cfg.Registry.Session(r.Context(), c.Value, s.cfg.Now())
 	if err != nil {
 		return ""
 	}
-	return email
+	return who.Email
 }
 
 func (s *Server) authorizeForm(w http.ResponseWriter, r *http.Request) {
